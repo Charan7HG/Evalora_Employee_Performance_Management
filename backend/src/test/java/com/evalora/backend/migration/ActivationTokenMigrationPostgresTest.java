@@ -101,7 +101,7 @@ class ActivationTokenMigrationPostgresTest {
             flyway.migrate();
             assertThat(scalarLong(connection,
                     "SELECT count(*) FROM flyway_schema_history WHERE success"))
-                    .isEqualTo(7);
+                    .isEqualTo(9);
             assertThat(scalarBoolean(connection,
                     "SELECT position('used_at' IN pg_get_functiondef("
                             + "'invalidate_all_unused_activation_tokens_for_user(bigint,timestamp with time zone)'::regprocedure)) = 0 "

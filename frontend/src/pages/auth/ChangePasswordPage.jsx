@@ -4,14 +4,8 @@ import { getApiErrorMessage } from '../../api/axiosInstance.js'
 import { changePassword } from '../../api/authApi.js'
 import PasswordField from '../../components/PasswordField.jsx'
 import { useAuth } from '../../context/useAuth.js'
+import { getPasswordPolicyError } from '../../utils/passwordPolicy.js'
 import { dashboardPathForRole } from '../../utils/roles.js'
-
-const PASSWORD_POLICY_MESSAGE =
-  'Password must be at least 8 characters long and contain a letter, a number and a special character.'
-
-function passwordIsValid(password) {
-  return /^(?=.*[A-Za-z])(?=.*\d)(?=.*[^A-Za-z0-9\s]).{8,}$/.test(password)
-}
 
 /**
  * Change the password of the signed-in account (the backend derives the user).
@@ -38,8 +32,9 @@ export default function ChangePasswordPage() {
       setErrorMessage('Enter your current password.')
       return
     }
-    if (!passwordIsValid(newPassword)) {
-      setErrorMessage(PASSWORD_POLICY_MESSAGE)
+    const passwordError = getPasswordPolicyError(newPassword)
+    if (passwordError) {
+      setErrorMessage(passwordError)
       return
     }
     if (newPassword !== confirmPassword) {

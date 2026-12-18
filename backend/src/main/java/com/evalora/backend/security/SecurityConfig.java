@@ -19,6 +19,8 @@ import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import tools.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 
 import java.net.URI;
 import java.util.List;
@@ -77,18 +79,21 @@ public class SecurityConfig {
             // approval lives under the HR-only /api/hr/hr-registrations path.
             "/api/auth/hr-registration/register",
             "/api/auth/hr-registration/verify",
-            "/api/auth/hr-registration/resend",
-            "/api/auth/dev-reset-password"
+            "/api/auth/hr-registration/resend"
     };
+
+    private static final String DEV_RESET_ENDPOINT = "/api/auth/dev-reset-password";
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http,
                                                    JwtService jwtService,
                                                    UserRepository userRepository,
                                                    RestAuthenticationEntryPoint authenticationEntryPoint,
-                                                   RestAccessDeniedHandler accessDeniedHandler) throws Exception {
+                                                   RestAccessDeniedHandler accessDeniedHandler,
+                                                   Environment environment) throws Exception {
         JwtAuthenticationFilter jwtAuthenticationFilter =
                 new JwtAuthenticationFilter(jwtService, userRepository);
+        boolean devResetPermitted = environment.acceptsProfiles(Profiles.of("dev & !prod"));
 
         http
                 // A token in a header is not sent automatically by the browser,
@@ -102,17 +107,21 @@ public class SecurityConfig {
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .formLogin(AbstractHttpConfigurer::disable)
                 .logout(AbstractHttpConfigurer::disable)
-                .authorizeHttpRequests(authorize -> authorize
-                        .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                        .requestMatchers(HttpMethod.POST, PUBLIC_AUTH_ENDPOINTS).permitAll()
-                        .requestMatchers(PUBLIC_ENDPOINTS).permitAll()
-                        .requestMatchers("/api/hr/**").hasRole("HR")
-                        // Activation resend/status for staff are HR operations,
-                        // even though they live under the auth controller path.
-                        .requestMatchers("/api/auth/hr/**").hasRole("HR")
-                        .requestMatchers("/api/employee/**").hasRole("EMPLOYEE")
-                        .requestMatchers("/api/manager/**").hasRole("MANAGER")
-                        .anyRequest().authenticated())
+                .authorizeHttpRequests(authorize -> {
+                    authorize.requestMatchers(HttpMethod.OPTIONS, "/**").permitAll();
+                    authorize.requestMatchers(HttpMethod.POST, PUBLIC_AUTH_ENDPOINTS).permitAll();
+                    if (devResetPermitted) {
+                        authorize.requestMatchers(HttpMethod.POST, DEV_RESET_ENDPOINT).permitAll();
+                    }
+                    authorize.requestMatchers(PUBLIC_ENDPOINTS).permitAll()
+                            .requestMatchers("/api/hr/**").hasRole("HR")
+                            // Activation resend/status for staff are HR operations,
+                            // even though they live under the auth controller path.
+                            .requestMatchers("/api/auth/hr/**").hasRole("HR")
+                            .requestMatchers("/api/employee/**").hasRole("EMPLOYEE")
+                            .requestMatchers("/api/manager/**").hasRole("MANAGER")
+                            .anyRequest().authenticated();
+                })
                 .exceptionHandling(exceptions -> exceptions
                         .authenticationEntryPoint(authenticationEntryPoint)
                         .accessDeniedHandler(accessDeniedHandler))

@@ -327,7 +327,8 @@ final class EmailTemplates {
 
     private static String escapedOrganization(String organizationName) {
         String trimmed = organizationName.trim();
-        return trimmed.length() > 150 ? trimmed.substring(0, 150) : trimmed;
+        String truncated = trimmed.length() > 150 ? trimmed.substring(0, 150) : trimmed;
+        return escapeHtml(truncated);
     }
 
     /**

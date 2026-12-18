@@ -9,13 +9,16 @@ import com.evalora.backend.dto.ResendHrVerificationRequest;
 import com.evalora.backend.dto.VerifyHrEmailRequest;
 import com.evalora.backend.entity.enums.HrRegistrationStatus;
 import com.evalora.backend.exception.HrApiException;
+import com.evalora.backend.exception.RateLimitExceededException;
 import com.evalora.backend.security.EvaloraPrincipal;
 import com.evalora.backend.security.SecurityErrorResponse;
 import com.evalora.backend.service.EmailDeliveryException;
 import com.evalora.backend.service.HrRegistrationService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -49,17 +52,23 @@ import java.util.List;
 public class HrRegistrationController {
 
     private final HrRegistrationService registrationService;
+    private final boolean trustForwardedFor;
 
-    public HrRegistrationController(HrRegistrationService registrationService) {
+    public HrRegistrationController(
+            HrRegistrationService registrationService,
+            @Value("${evalora.http.trust-forwarded-for:false}") boolean trustForwardedFor) {
         this.registrationService = registrationService;
+        this.trustForwardedFor = trustForwardedFor;
     }
 
     // ------------------------------------------------------------- public flow
 
     @PostMapping("/auth/hr-registration/register")
     public ResponseEntity<HrRegistrationStatusResponse> register(
-            @Valid @RequestBody RegisterHrRequest request) {
-        HrRegistrationSummaryResponse saved = registrationService.register(request);
+            @Valid @RequestBody RegisterHrRequest request,
+            HttpServletRequest httpRequest) {
+        HrRegistrationSummaryResponse saved =
+                registrationService.register(request, resolveClientIp(httpRequest));
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(new HrRegistrationStatusResponse(
                         saved.status(), HrRegistrationService.REGISTER_MESSAGE));
@@ -75,8 +84,10 @@ public class HrRegistrationController {
 
     @PostMapping("/auth/hr-registration/resend")
     public ResponseEntity<HrRegistrationStatusResponse> resend(
-            @Valid @RequestBody ResendHrVerificationRequest request) {
-        registrationService.resendVerificationEmail(request.workEmail());
+            @Valid @RequestBody ResendHrVerificationRequest request,
+            HttpServletRequest httpRequest) {
+        registrationService.resendVerificationEmail(
+                request.workEmail(), resolveClientIp(httpRequest));
         return ResponseEntity.ok(new HrRegistrationStatusResponse(
                 HrRegistrationStatus.PENDING_EMAIL_VERIFICATION.name(),
                 HrRegistrationService.RESEND_MESSAGE));
@@ -149,12 +160,45 @@ public class HrRegistrationController {
                 "The operation conflicts with existing data.", request.getRequestURI());
     }
 
+    @ExceptionHandler(RateLimitExceededException.class)
+    public ResponseEntity<SecurityErrorResponse> handleRateLimit(RateLimitExceededException ex,
+                                                                 HttpServletRequest request) {
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+        long retryAfter = ex.getRetryAfterSeconds();
+        SecurityErrorResponse body = new SecurityErrorResponse(
+                now.toString(),
+                HttpStatus.TOO_MANY_REQUESTS.value(),
+                "TOO_MANY_REQUESTS",
+                ex.getMessage(),
+                request.getRequestURI(),
+                now.plusSeconds(retryAfter).toEpochSecond(),
+                retryAfter);
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(retryAfter))
+                .body(body);
+    }
+
     @ExceptionHandler(EmailDeliveryException.class)
     public ResponseEntity<SecurityErrorResponse> handleEmailFailure(EmailDeliveryException ex,
                                                                     HttpServletRequest request) {
         return error(HttpStatus.SERVICE_UNAVAILABLE, "EMAIL_DELIVERY_FAILED",
                 "Email delivery is currently unavailable. Please try again later.",
                 request.getRequestURI());
+    }
+
+    private String resolveClientIp(HttpServletRequest request) {
+        if (trustForwardedFor) {
+            String forwarded = request.getHeader("X-Forwarded-For");
+            if (forwarded != null && !forwarded.isBlank()) {
+                String[] parts = forwarded.split(",");
+                String candidate = parts[0].trim();
+                if (!candidate.isEmpty()) {
+                    return candidate;
+                }
+            }
+        }
+        String remoteAddr = request.getRemoteAddr();
+        return remoteAddr == null || remoteAddr.isBlank() ? "unknown" : remoteAddr.trim();
     }
 
     private static ResponseEntity<SecurityErrorResponse> error(HttpStatus status,

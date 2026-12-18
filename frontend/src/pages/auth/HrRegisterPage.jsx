@@ -4,16 +4,10 @@ import { getApiErrorMessage } from '../../api/axiosInstance.js'
 import { registerHr, resendHrVerification } from '../../api/hrRegistrationApi.js'
 import Icon from '../../components/Icon.jsx'
 import PasswordField from '../../components/PasswordField.jsx'
-
-const PASSWORD_POLICY_MESSAGE =
-  'Password must be at least 8 characters long and contain a letter, a number and a special character.'
+import { getPasswordPolicyError } from '../../utils/passwordPolicy.js'
 
 function isValidEmail(email) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
-}
-
-function passwordIsValid(password) {
-  return /^(?=.*[A-Za-z])(?=.*\d)(?=.*[^A-Za-z0-9\s]).{8,}$/.test(password)
 }
 
 export default function HrRegisterPage() {
@@ -51,8 +45,9 @@ export default function HrRegisterPage() {
       setErrorMessage('Enter your organization name.')
       return
     }
-    if (!passwordIsValid(form.password)) {
-      setErrorMessage(PASSWORD_POLICY_MESSAGE)
+    const passwordError = getPasswordPolicyError(form.password)
+    if (passwordError) {
+      setErrorMessage(passwordError)
       return
     }
     if (form.password !== form.confirmPassword) {

@@ -1,15 +1,22 @@
 package com.evalora.backend.controller;
 
+import com.evalora.backend.entity.EmailOutboxMessage;
 import com.evalora.backend.entity.Employee;
 import com.evalora.backend.entity.HrRegistrationRequest;
 import com.evalora.backend.entity.User;
+import com.evalora.backend.entity.enums.EmailOutboxStatus;
 import com.evalora.backend.entity.enums.HrRegistrationStatus;
 import com.evalora.backend.entity.enums.Role;
+import com.evalora.backend.repository.EmailOutboxMessageRepository;
 import com.evalora.backend.repository.EmployeeRepository;
 import com.evalora.backend.repository.HrRegistrationRequestRepository;
+import com.evalora.backend.repository.RateLimitBucketRepository;
 import com.evalora.backend.repository.UserRepository;
 import com.evalora.backend.security.JwtService;
+import com.evalora.backend.service.EmailDeliveryException;
 import com.evalora.backend.service.EmailService;
+import com.evalora.backend.service.HrRegistrationService;
+import com.evalora.backend.util.PasswordPolicy;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -37,11 +44,13 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -49,7 +58,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 @TestPropertySource(properties = {
         "spring.datasource.url=jdbc:h2:mem:evalora_hr_registration;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=10000",
-        "EVALORA_EMAIL_ENABLED=true"
+        "EVALORA_EMAIL_ENABLED=true",
+        "evalora.hr-registration.rate-limit.resend-cooldown-seconds=60"
 })
 class HrRegistrationIntegrationTest {
 
@@ -65,6 +75,12 @@ class HrRegistrationIntegrationTest {
 
     @Autowired
     private HrRegistrationRequestRepository registrationRepository;
+
+    @Autowired
+    private EmailOutboxMessageRepository outboxRepository;
+
+    @Autowired
+    private RateLimitBucketRepository rateLimitBucketRepository;
 
     @Autowired
     private UserRepository userRepository;
@@ -89,6 +105,8 @@ class HrRegistrationIntegrationTest {
 
     @BeforeEach
     void setUp() {
+        outboxRepository.deleteAll();
+        rateLimitBucketRepository.deleteAll();
         registrationRepository.deleteAll();
         employeeRepository.deleteAll();
         userRepository.deleteAll();
@@ -119,7 +137,8 @@ class HrRegistrationIntegrationTest {
     void registerStoresHashedPasswordAndTokenWithoutCreatingAnAccount() throws Exception {
         mockMvc.perform(registerRequest(APPLICANT_EMAIL))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.status").value("PENDING_EMAIL_VERIFICATION"));
+                .andExpect(jsonPath("$.status").value("PENDING_EMAIL_VERIFICATION"))
+                .andExpect(jsonPath("$.message").value(HrRegistrationService.REGISTER_MESSAGE));
 
         HrRegistrationRequest saved = registrationRepository.findAll().getFirst();
         assertThat(saved.getWorkEmail()).isEqualTo(APPLICANT_EMAIL);
@@ -132,6 +151,11 @@ class HrRegistrationIntegrationTest {
                 .isAfter(OffsetDateTime.now(ZoneOffset.UTC).plusHours(23));
         assertThat(saved.getEmailVerifiedAt()).isNull();
 
+        // Outbox records provider handoff as ACCEPTED without storing raw token.
+        EmailOutboxMessage outbox = outboxRepository.findAll().getFirst();
+        assertThat(outbox.getStatus()).isEqualTo(EmailOutboxStatus.ACCEPTED);
+        assertThat(outbox.getTargetUrl()).isNull();
+
         // No account and no HR privilege exists until explicit approval.
         assertThat(userRepository.existsByEmailIgnoreCase(APPLICANT_EMAIL)).isFalse();
         assertThat(userRepository.existsByRole(Role.HR)).isTrue();
@@ -143,7 +167,7 @@ class HrRegistrationIntegrationTest {
     }
 
     @Test
-    void registerValidatesPasswordConfirmationPolicyAndDuplicates() throws Exception {
+    void registerValidatesPasswordPolicyAndReturnsUniformResponsesForDuplicates() throws Exception {
         mockMvc.perform(post("/api/auth/hr-registration/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
@@ -166,15 +190,39 @@ class HrRegistrationIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value(PASSWORD_POLICY_MESSAGE));
 
-        mockMvc.perform(registerRequest(HR_EMAIL))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.message").value("An account with this email already exists."));
+        String overlongPassword = "a".repeat(71) + "1!";
+        mockMvc.perform(post("/api/auth/hr-registration/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "fullName", "New HR",
+                                "workEmail", APPLICANT_EMAIL,
+                                "organizationName", "Evalora",
+                                "password", overlongPassword,
+                                "confirmPassword", overlongPassword))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(PasswordPolicy.MAX_LENGTH_MESSAGE));
 
+        // B5: existing account email receives uniform 201 with NO email sent.
+        mockMvc.perform(registerRequest(HR_EMAIL))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("PENDING_EMAIL_VERIFICATION"))
+                .andExpect(jsonPath("$.message").value(HrRegistrationService.REGISTER_MESSAGE));
+        verify(emailService, never()).sendHrEmailVerificationEmail(
+                anyString(), any(), anyString(), any());
+        assertThat(registrationRepository.count()).isZero();
+
+        // First registration creates a pending row and dispatches verification.
         mockMvc.perform(registerRequest(APPLICANT_EMAIL)).andExpect(status().isCreated());
+        clearInvocations(emailService);
+
+        // B5: duplicate pending email also gets uniform 201 with NO duplicate row and NO extra email.
         mockMvc.perform(registerRequest("  NEW.HR@Evalora.Local "))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.message")
-                        .value("A registration request for this email is already pending review."));
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("PENDING_EMAIL_VERIFICATION"))
+                .andExpect(jsonPath("$.message").value(HrRegistrationService.REGISTER_MESSAGE));
+        assertThat(registrationRepository.count()).isEqualTo(1);
+        verify(emailService, never()).sendHrEmailVerificationEmail(
+                anyString(), any(), anyString(), any());
     }
 
     @Test
@@ -199,7 +247,7 @@ class HrRegistrationIntegrationTest {
     }
 
     @Test
-    void expiredOrUnknownTokensAreRejectedGenerically() throws Exception {
+    void expiredTokenTransitionsToExpiredScrubsCredentialsAndAllowsReRegistration() throws Exception {
         mockMvc.perform(verifyRequest("unknown-token"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message")
@@ -215,16 +263,27 @@ class HrRegistrationIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message")
                         .value("This verification link is invalid or has expired."));
-        assertThat(registrationRepository.findAll().getFirst().getStatus())
-                .isEqualTo(HrRegistrationStatus.PENDING_EMAIL_VERIFICATION);
+
+        HrRegistrationRequest expired = registrationRepository.findById(pending.getId()).orElseThrow();
+        assertThat(expired.getStatus()).isEqualTo(HrRegistrationStatus.EXPIRED);
+        assertThat(expired.getPasswordHash()).isNull();
+        assertThat(expired.getVerificationTokenHash()).isNull();
+        assertThat(expired.getVerificationExpiresAt()).isNull();
+
+        // Legitimate user may register again after expiration.
+        mockMvc.perform(registerRequest(APPLICANT_EMAIL))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("PENDING_EMAIL_VERIFICATION"));
+        assertThat(registrationRepository.count()).isEqualTo(2);
     }
 
     @Test
-    void resendIssuesANewTokenAndInvalidatesThePreviousOne() throws Exception {
+    void resendEnforcesCooldownIssuesNewTokenAndPreservesOldTokenOnDeliveryFailure() throws Exception {
         mockMvc.perform(registerRequest(APPLICANT_EMAIL)).andExpect(status().isCreated());
         String firstToken = tokenFromUrl(captureVerificationUrl());
         clearInvocations(emailService);
 
+        // First resend succeeds and rotates token.
         mockMvc.perform(post("/api/auth/hr-registration/resend")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("workEmail", APPLICANT_EMAIL))))
@@ -234,6 +293,26 @@ class HrRegistrationIntegrationTest {
         String secondToken = tokenFromUrl(captureVerificationUrl());
         assertThat(secondToken).isNotEqualTo(firstToken);
 
+        // Immediate second resend hits cooldown (429 + Retry-After).
+        mockMvc.perform(post("/api/auth/hr-registration/resend")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("workEmail", APPLICANT_EMAIL))))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().exists(HttpHeaders.RETRY_AFTER));
+
+        // Clear cooldown bucket to test provider failure preserves secondToken.
+        rateLimitBucketRepository.deleteAll();
+        clearInvocations(emailService);
+        doThrow(new EmailDeliveryException("Provider down"))
+                .when(emailService)
+                .sendHrEmailVerificationEmail(anyString(), any(), anyString(), any());
+
+        mockMvc.perform(post("/api/auth/hr-registration/resend")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("workEmail", APPLICANT_EMAIL))))
+                .andExpect(status().isOk());
+
+        // Old firstToken is invalid, secondToken is STILL valid because failed send rolled back rotation!
         mockMvc.perform(verifyRequest(firstToken)).andExpect(status().isBadRequest());
         mockMvc.perform(verifyRequest(secondToken)).andExpect(status().isOk());
 
@@ -261,10 +340,16 @@ class HrRegistrationIntegrationTest {
         employeeUser.setEnabled(true);
         employeeUser = userRepository.saveAndFlush(employeeUser);
 
-        // Public callers and non-HR roles cannot review requests.
+        // Public callers and non-HR roles cannot review requests or view outbox.
         mockMvc.perform(post("/api/hr/hr-registrations/" + id + "/approve"))
                 .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/hr/email-outbox"))
+                .andExpect(status().isUnauthorized());
         mockMvc.perform(post("/api/hr/hr-registrations/" + id + "/approve")
+                        .header(HttpHeaders.AUTHORIZATION,
+                                "Bearer " + jwtService.generateToken(employeeUser)))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/hr/email-outbox")
                         .header(HttpHeaders.AUTHORIZATION,
                                 "Bearer " + jwtService.generateToken(employeeUser)))
                 .andExpect(status().isForbidden());
@@ -272,6 +357,7 @@ class HrRegistrationIntegrationTest {
                 .isEqualTo(HrRegistrationStatus.PENDING_APPROVAL);
 
         // A request that has not verified its email cannot be approved.
+        outboxRepository.deleteAll();
         registrationRepository.deleteAll();
         mockMvc.perform(registerRequest("second.hr@evalora.local")).andExpect(status().isCreated());
         Long unverifiedId = registrationRepository.findAll().getFirst().getId();
@@ -284,8 +370,18 @@ class HrRegistrationIntegrationTest {
     }
 
     @Test
-    void hrApprovalCreatesAnEnabledHrAccountAndProfileAndSendsApprovalEmail() throws Exception {
-        mockMvc.perform(registerRequest(APPLICANT_EMAIL)).andExpect(status().isCreated());
+    void hrApprovalCreatesHrAccountWith150CharOrganizationAndScrubsRequest() throws Exception {
+        String longOrg = "O".repeat(150);
+        mockMvc.perform(post("/api/auth/hr-registration/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "fullName", "New HR",
+                                "workEmail", APPLICANT_EMAIL,
+                                "organizationName", longOrg,
+                                "password", APPLICANT_PASSWORD,
+                                "confirmPassword", APPLICANT_PASSWORD))))
+                .andExpect(status().isCreated());
+
         String token = tokenFromUrl(captureVerificationUrl());
         mockMvc.perform(verifyRequest(token)).andExpect(status().isOk());
         Long id = registrationRepository.findAll().getFirst().getId();
@@ -297,12 +393,24 @@ class HrRegistrationIntegrationTest {
                         .content("{\"employeeCode\":\"HR-900\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("APPROVED"))
-                .andExpect(jsonPath("$.reviewedAt").isNotEmpty());
+                .andExpect(jsonPath("$.reviewedAt").isNotEmpty())
+                // Outbox message is honestly PENDING in the HTTP response before afterCommit dispatch.
+                .andExpect(jsonPath("$.emailDeliveryStatus").value("PENDING"));
+
+        // After commit + synchronous test dispatch, the outbox row records provider handoff ACCEPTED.
+        assertThat(outboxRepository.findFirstByRegistrationIdOrderByCreatedAtDesc(id))
+                .isPresent()
+                .get()
+                .extracting(EmailOutboxMessage::getStatus)
+                .isEqualTo(EmailOutboxStatus.ACCEPTED);
 
         HrRegistrationRequest approved = registrationRepository.findById(id).orElseThrow();
         assertThat(approved.getStatus()).isEqualTo(HrRegistrationStatus.APPROVED);
         assertThat(approved.getReviewedBy()).isEqualTo(hrUser.getId());
         assertThat(approved.getRejectionReason()).isNull();
+        // B4: scrubbed after account creation.
+        assertThat(approved.getPasswordHash()).isNull();
+        assertThat(approved.getVerificationTokenHash()).isNull();
 
         User created = userRepository.findByEmailIgnoreCase(APPLICANT_EMAIL).orElseThrow();
         assertThat(created.getRole()).isEqualTo(Role.HR);
@@ -312,6 +420,7 @@ class HrRegistrationIntegrationTest {
         Employee employee = employeeRepository.findByUser_Id(created.getId()).orElseThrow();
         assertThat(employee.getEmployeeCode()).isEqualTo("HR-900");
         assertThat(employee.getFullName()).isEqualTo("New HR");
+        assertThat(employee.getDepartment()).isEqualTo(longOrg);
         assertThat(employee.getDesignation()).isEqualTo("HR");
         assertThat(employee.getStatus().name()).isEqualTo("ACTIVE");
 
@@ -340,7 +449,7 @@ class HrRegistrationIntegrationTest {
     }
 
     @Test
-    void hrCanListRejectAndRejectedApplicantMayRegisterAgain() throws Exception {
+    void hrCanListRejectScrubAndRejectedApplicantMayRegisterAgain() throws Exception {
         mockMvc.perform(registerRequest(APPLICANT_EMAIL)).andExpect(status().isCreated());
         String token = tokenFromUrl(captureVerificationUrl());
         mockMvc.perform(verifyRequest(token)).andExpect(status().isOk());
@@ -350,6 +459,7 @@ class HrRegistrationIntegrationTest {
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + hrToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].workEmail").value(APPLICANT_EMAIL))
+                .andExpect(jsonPath("$[0].emailDeliveryStatus").value("ACCEPTED"))
                 .andExpect(jsonPath("$[0].passwordHash").doesNotExist())
                 .andExpect(jsonPath("$[0].verificationTokenHash").doesNotExist());
 
@@ -361,11 +471,48 @@ class HrRegistrationIntegrationTest {
                 .andExpect(jsonPath("$.status").value("REJECTED"))
                 .andExpect(jsonPath("$.rejectionReason").value("Not a verified employee"));
 
+        HrRegistrationRequest rejected = registrationRepository.findById(id).orElseThrow();
+        assertThat(rejected.getPasswordHash()).isNull();
+        assertThat(rejected.getVerificationTokenHash()).isNull();
         assertThat(userRepository.existsByEmailIgnoreCase(APPLICANT_EMAIL)).isFalse();
 
         mockMvc.perform(registerRequest(APPLICANT_EMAIL))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.status").value("PENDING_EMAIL_VERIFICATION"));
+    }
+
+    @Test
+    void hrCanInspectAndRetryFailedOutboxMessages() throws Exception {
+        doThrow(new EmailDeliveryException("Temporary SMTP error"))
+                .when(emailService)
+                .sendHrEmailVerificationEmail(anyString(), any(), anyString(), any());
+
+        mockMvc.perform(registerRequest(APPLICANT_EMAIL)).andExpect(status().isCreated());
+
+        EmailOutboxMessage pending = outboxRepository.findAll().getFirst();
+        assertThat(pending.getStatus()).isEqualTo(EmailOutboxStatus.PENDING);
+        assertThat(pending.getAttemptCount()).isEqualTo(1);
+        assertThat(pending.getLastErrorCode()).isEqualTo("EMAIL_DELIVERY_FAILED");
+
+        // HR can list outbox messages.
+        mockMvc.perform(get("/api/hr/email-outbox")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + hrToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].status").value("PENDING"))
+                .andExpect(jsonPath("$[0].lastErrorCode").value("EMAIL_DELIVERY_FAILED"));
+
+        // Restore provider and trigger manual HR retry.
+        doNothing().when(emailService)
+                .sendHrEmailVerificationEmail(anyString(), any(), anyString(), any());
+
+        mockMvc.perform(post("/api/hr/email-outbox/" + pending.getId() + "/retry")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + hrToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PENDING"));
+
+        EmailOutboxMessage retried = outboxRepository.findById(pending.getId()).orElseThrow();
+        assertThat(retried.getStatus()).isEqualTo(EmailOutboxStatus.ACCEPTED);
+        assertThat(retried.getAcceptedAt()).isNotNull();
     }
 
     private MockHttpServletRequestBuilder registerRequest(String email) throws Exception {

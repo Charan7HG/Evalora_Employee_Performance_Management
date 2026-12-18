@@ -48,9 +48,10 @@ public class E2eHrSeeder implements ApplicationRunner {
         if (email == null || password == null || employeeCode == null || fullName == null) {
             throw new IllegalStateException("E2E HR bootstrap requires email, password, employee code and full name.");
         }
-        if (!PasswordPolicy.isValid(password)) {
+        String policyViolation = PasswordPolicy.violationMessage(password);
+        if (policyViolation != null) {
             throw new IllegalStateException("E2E HR bootstrap password does not satisfy the password policy. "
-                    + PasswordPolicy.MESSAGE);
+                    + policyViolation);
         }
 
         String normalizedEmail = EmailNormalizer.normalize(email);

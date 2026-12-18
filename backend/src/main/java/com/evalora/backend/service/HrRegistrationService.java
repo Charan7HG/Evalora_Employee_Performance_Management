@@ -3,6 +3,7 @@ package com.evalora.backend.service;
 import com.evalora.backend.dto.ApproveHrRegistrationRequest;
 import com.evalora.backend.dto.HrRegistrationSummaryResponse;
 import com.evalora.backend.dto.RegisterHrRequest;
+import com.evalora.backend.entity.EmailOutboxMessage;
 import com.evalora.backend.entity.Employee;
 import com.evalora.backend.entity.HrRegistrationRequest;
 import com.evalora.backend.entity.User;
@@ -11,6 +12,7 @@ import com.evalora.backend.entity.enums.Role;
 import com.evalora.backend.entity.enums.StaffStatus;
 import com.evalora.backend.exception.HrApiException;
 import com.evalora.backend.exception.HrErrorType;
+import com.evalora.backend.repository.EmailOutboxMessageRepository;
 import com.evalora.backend.repository.EmployeeRepository;
 import com.evalora.backend.repository.HrRegistrationRequestRepository;
 import com.evalora.backend.repository.UserRepository;
@@ -18,15 +20,15 @@ import com.evalora.backend.util.ActivationLinkBuilder;
 import com.evalora.backend.util.EmailNormalizer;
 import com.evalora.backend.util.PasswordPolicy;
 import com.evalora.backend.util.PasswordResetTokenUtil;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import java.net.URI;
@@ -35,33 +37,35 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 
 /**
- * Self-service HR registration with email verification and explicit approval.
+ * Self-service HR registration with rate limiting, non-enumerating public
+ * responses, durable email outbox dispatch, expiration/scrubbing, and explicit
+ * HR approval.
  *
  * <p>Registering never creates a user account and verifying an email never
  * grants HR privileges. Only an existing HR administrator can approve a
  * verified request, at which point an enabled {@link Role#HR} user and its
  * employee profile are created. The password is BCrypt-hashed at registration
- * time and the verification token is stored only as a SHA-256 hash.</p>
+ * time, validated against BCrypt's 72-byte UTF-8 ceiling, and scrubbed once the
+ * request reaches a terminal state.</p>
  */
 @Service
 public class HrRegistrationService {
 
-    private static final Logger log = LoggerFactory.getLogger(HrRegistrationService.class);
-
     static final Duration VERIFICATION_LIFETIME = Duration.ofHours(24);
 
     public static final String REGISTER_MESSAGE =
-            "Registration received. Check your work email for a verification link.";
+            "If eligible, your registration request has been received. Check your work email for verification instructions.";
     public static final String VERIFY_MESSAGE =
             "Email verified. Your registration is now pending approval by an Evalora HR administrator.";
     public static final String INVALID_TOKEN_MESSAGE =
             "This verification link is invalid or has expired.";
     public static final String RESEND_MESSAGE =
-            "If a pending registration exists for that email, a new verification link has been sent.";
+            "If a pending registration exists for that email, verification instructions have been queued.";
 
     private static final Set<HrRegistrationStatus> ACTIVE_STATUSES = EnumSet.of(
             HrRegistrationStatus.PENDING_EMAIL_VERIFICATION,
@@ -70,87 +74,141 @@ public class HrRegistrationService {
     private final HrRegistrationRequestRepository registrationRepository;
     private final UserRepository userRepository;
     private final EmployeeRepository employeeRepository;
+    private final EmailOutboxMessageRepository outboxRepository;
     private final PasswordEncoder passwordEncoder;
-    private final EmailService emailService;
+    private final RegistrationAbuseGuard abuseGuard;
+    private final EmailOutboxService emailOutboxService;
+    private final TransactionTemplate requiresNewTx;
     private final String frontendBaseUrl;
 
     public HrRegistrationService(HrRegistrationRequestRepository registrationRepository,
                                  UserRepository userRepository,
                                  EmployeeRepository employeeRepository,
+                                 EmailOutboxMessageRepository outboxRepository,
                                  PasswordEncoder passwordEncoder,
-                                 EmailService emailService,
+                                 RegistrationAbuseGuard abuseGuard,
+                                 EmailOutboxService emailOutboxService,
+                                 PlatformTransactionManager transactionManager,
                                  @Value("${evalora.frontend.base-url}") String frontendBaseUrl) {
         this.registrationRepository = registrationRepository;
         this.userRepository = userRepository;
         this.employeeRepository = employeeRepository;
+        this.outboxRepository = outboxRepository;
         this.passwordEncoder = passwordEncoder;
-        this.emailService = emailService;
+        this.abuseGuard = abuseGuard;
+        this.emailOutboxService = emailOutboxService;
+        this.requiresNewTx = new TransactionTemplate(transactionManager);
+        this.requiresNewTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         ActivationLinkBuilder.validateBaseUrl(frontendBaseUrl);
         this.frontendBaseUrl = frontendBaseUrl.trim();
     }
 
     // ---------------------------------------------------------------- register
 
-    @Transactional
-    public HrRegistrationSummaryResponse register(RegisterHrRequest request) {
+    public HrRegistrationSummaryResponse register(RegisterHrRequest request, String clientIp) {
         if (!Objects.equals(request.password(), request.confirmPassword())) {
             throw invalid("Password and confirmation do not match.");
         }
-        if (!PasswordPolicy.isValid(request.password())) {
-            throw invalid(PasswordPolicy.MESSAGE);
+        String policyViolation = PasswordPolicy.violationMessage(request.password());
+        if (policyViolation != null) {
+            throw invalid(policyViolation);
         }
 
         String email = EmailNormalizer.normalize(request.workEmail());
+        abuseGuard.checkRegisterAllowed(clientIp, email);
+
+        // Equalize CPU work across existing/active/new emails to reduce timing leaks.
+        String passwordHash = passwordEncoder.encode(request.password());
+
+        try {
+            return requiresNewTx.execute(status -> registerInTransaction(request, email, passwordHash));
+        } catch (DataIntegrityViolationException ex) {
+            if (isActiveEmailConstraintViolation(ex)) {
+                // Concurrent duplicate registration: return the same uniform response.
+                return uniformPendingResponse(request, email);
+            }
+            throw new HrApiException(HrErrorType.INVALID_REQUEST,
+                    "Unable to submit registration request because a field violates data constraints.");
+        }
+    }
+
+    private HrRegistrationSummaryResponse registerInTransaction(RegisterHrRequest request,
+                                                                String email,
+                                                                String passwordHash) {
+        OffsetDateTime now = now();
+        expireStaleRequestsForEmail(email, now);
+
         if (userRepository.existsByEmailIgnoreCase(email)) {
-            throw conflict("An account with this email already exists.");
+            return uniformPendingResponse(request, email);
         }
         if (registrationRepository.existsByWorkEmailIgnoreCaseAndStatusIn(email, ACTIVE_STATUSES)) {
-            throw conflict("A registration request for this email is already pending review.");
+            return uniformPendingResponse(request, email);
         }
 
         String rawToken = PasswordResetTokenUtil.generate();
-        OffsetDateTime now = now();
 
         HrRegistrationRequest registration = new HrRegistrationRequest();
         registration.setFullName(request.fullName());
         registration.setWorkEmail(email);
         registration.setOrganizationName(request.organizationName());
-        registration.setPasswordHash(passwordEncoder.encode(request.password()));
+        registration.setPasswordHash(passwordHash);
         registration.setStatus(HrRegistrationStatus.PENDING_EMAIL_VERIFICATION);
         registration.setVerificationTokenHash(PasswordResetTokenUtil.hash(rawToken));
         registration.setVerificationExpiresAt(now.plus(VERIFICATION_LIFETIME));
-        registration = saveRegistration(registration);
+        registration = registrationRepository.saveAndFlush(registration);
 
-        String verificationUrl = buildVerificationUrl(rawToken);
-        HrRegistrationRequest saved = registration;
-        runAfterCommit(() -> sendVerificationEmailSafely(
-                saved.getWorkEmail(), saved.getFullName(), verificationUrl,
-                saved.getOrganizationName()));
-
-        return toResponse(registration);
+        EmailOutboxMessage outbox = emailOutboxService.enqueueVerification(registration);
+        return toResponse(registration, outbox.getStatus().name());
     }
 
     // ------------------------------------------------------------------ verify
 
-    @Transactional
+    private sealed interface VerifyOutcome permits VerifySuccess, VerifyFailure {
+    }
+
+    private record VerifySuccess(HrRegistrationSummaryResponse response) implements VerifyOutcome {
+    }
+
+    private record VerifyFailure(HrErrorType errorType, String message) implements VerifyOutcome {
+    }
+
     public HrRegistrationSummaryResponse verifyEmail(String rawToken) {
         if (rawToken == null || rawToken.isBlank()) {
             throw invalid(INVALID_TOKEN_MESSAGE);
         }
         String tokenHash = PasswordResetTokenUtil.hash(rawToken.trim());
+        VerifyOutcome outcome = requiresNewTx.execute(status -> verifyEmailInTransaction(tokenHash));
+        if (outcome instanceof VerifySuccess success) {
+            return success.response();
+        }
+        VerifyFailure failure = (VerifyFailure) outcome;
+        throw new HrApiException(failure.errorType(), failure.message());
+    }
+
+    private VerifyOutcome verifyEmailInTransaction(String tokenHash) {
         HrRegistrationRequest registration = registrationRepository
                 .findByVerificationTokenHashForUpdate(tokenHash)
-                .orElseThrow(() -> invalid(INVALID_TOKEN_MESSAGE));
+                .orElse(null);
+        if (registration == null) {
+            return new VerifyFailure(HrErrorType.INVALID_REQUEST, INVALID_TOKEN_MESSAGE);
+        }
 
         OffsetDateTime now = now();
-        if (registration.getStatus() != HrRegistrationStatus.PENDING_EMAIL_VERIFICATION
-                || registration.getVerificationExpiresAt() == null
-                || registration.getVerificationExpiresAt().isBefore(now)) {
-            throw invalid(INVALID_TOKEN_MESSAGE);
+        if (registration.getStatus() != HrRegistrationStatus.PENDING_EMAIL_VERIFICATION) {
+            return new VerifyFailure(HrErrorType.INVALID_REQUEST, INVALID_TOKEN_MESSAGE);
+        }
+        if (registration.getVerificationExpiresAt() == null
+                || !registration.getVerificationExpiresAt().isAfter(now)) {
+            // Commits EXPIRED + credential scrub cleanly before returning failure.
+            registration.setStatus(HrRegistrationStatus.EXPIRED);
+            HrRegistrationMaintenanceService.scrubCredentials(registration);
+            registrationRepository.saveAndFlush(registration);
+            return new VerifyFailure(HrErrorType.INVALID_REQUEST, INVALID_TOKEN_MESSAGE);
         }
 
         if (userRepository.existsByEmailIgnoreCase(registration.getWorkEmail())) {
-            throw conflict("An account with this email already exists. Please sign in instead.");
+            return new VerifyFailure(HrErrorType.CONFLICT,
+                    "An account with this email already exists. Please sign in instead.");
         }
 
         registration.setStatus(HrRegistrationStatus.PENDING_APPROVAL);
@@ -158,23 +216,32 @@ public class HrRegistrationService {
         registration.setVerificationTokenHash(null);
         registration.setVerificationExpiresAt(null);
         registration = registrationRepository.saveAndFlush(registration);
-        return toResponse(registration);
+        return new VerifySuccess(toResponse(registration, latestEmailStatus(registration.getId())));
     }
 
     // ------------------------------------------------------------------ resend
 
     @Transactional
-    public void resendVerificationEmail(String rawEmail) {
-        if (rawEmail == null || rawEmail.isBlank()) {
+    public void resendVerificationEmail(String rawEmail, String clientIp) {
+        String email = rawEmail == null ? "" : EmailNormalizer.normalize(rawEmail);
+        // Rate limit and cooldown run before DB lookup so unknown and known emails behave alike.
+        abuseGuard.checkResendAllowed(clientIp, email);
+
+        if (email.isBlank()) {
             return;
         }
-        String email = EmailNormalizer.normalize(rawEmail);
+
+        expireStaleRequestsForEmail(email, now());
+
+        if (userRepository.existsByEmailIgnoreCase(email)) {
+            return;
+        }
+
         HrRegistrationRequest pending = registrationRepository
                 .findFirstByWorkEmailIgnoreCaseAndStatusOrderByCreatedAtDesc(
                         email, HrRegistrationStatus.PENDING_EMAIL_VERIFICATION)
                 .orElse(null);
         if (pending == null) {
-            // Do not reveal whether an email is registered or pending.
             return;
         }
 
@@ -185,15 +252,9 @@ public class HrRegistrationService {
             return;
         }
 
-        String rawToken = PasswordResetTokenUtil.generate();
-        locked.setVerificationTokenHash(PasswordResetTokenUtil.hash(rawToken));
-        locked.setVerificationExpiresAt(now().plus(VERIFICATION_LIFETIME));
-        HrRegistrationRequest saved = registrationRepository.saveAndFlush(locked);
-
-        String verificationUrl = buildVerificationUrl(rawToken);
-        runAfterCommit(() -> sendVerificationEmailSafely(
-                saved.getWorkEmail(), saved.getFullName(), verificationUrl,
-                saved.getOrganizationName()));
+        // Token rotation is deferred to the outbox dispatch transaction so a failed
+        // provider call never invalidates the applicant's existing link.
+        emailOutboxService.enqueueVerification(locked);
     }
 
     // -------------------------------------------------------------------- list
@@ -203,7 +264,9 @@ public class HrRegistrationService {
         List<HrRegistrationRequest> requests = status == null
                 ? registrationRepository.findAllByOrderByCreatedAtDesc()
                 : registrationRepository.findByStatusOrderByCreatedAtDesc(status);
-        return requests.stream().map(HrRegistrationService::toResponse).toList();
+        return requests.stream()
+                .map(req -> toResponse(req, latestEmailStatus(req.getId())))
+                .toList();
     }
 
     // ----------------------------------------------------------------- approve
@@ -221,8 +284,14 @@ public class HrRegistrationService {
                 || registration.getStatus() == HrRegistrationStatus.REJECTED) {
             throw conflict("This registration request has already been reviewed.");
         }
+        if (registration.getStatus() == HrRegistrationStatus.EXPIRED) {
+            throw conflict("This registration request has expired and cannot be approved.");
+        }
         if (registration.getStatus() != HrRegistrationStatus.PENDING_APPROVAL) {
             throw conflict("The applicant must verify their email address before approval.");
+        }
+        if (registration.getPasswordHash() == null || registration.getPasswordHash().isBlank()) {
+            throw conflict("This registration request has already been scrubbed and cannot be approved.");
         }
 
         String email = registration.getWorkEmail();
@@ -241,7 +310,11 @@ public class HrRegistrationService {
         try {
             user = userRepository.saveAndFlush(user);
         } catch (DataIntegrityViolationException ex) {
-            throw conflict("An account with this email already exists.");
+            if (isConstraint(ex, "ux_users_email_lower", "users_email", "email")) {
+                throw conflict("An account with this email already exists.");
+            }
+            throw new HrApiException(HrErrorType.INVALID_REQUEST,
+                    "Unable to create user account because a field violates data constraints.");
         }
 
         Employee employee = new Employee();
@@ -254,23 +327,27 @@ public class HrRegistrationService {
         try {
             employeeRepository.saveAndFlush(employee);
         } catch (DataIntegrityViolationException ex) {
-            throw conflict("An employee with this code already exists.");
+            if (isConstraint(ex, "uq_employees_code", "ux_employees_code_lower", "employee_code")) {
+                throw conflict("An employee with this code already exists.");
+            }
+            if (isConstraint(ex, "uq_employees_user", "user_id")) {
+                throw conflict("An employee profile already exists for this account.");
+            }
+            throw new HrApiException(HrErrorType.INVALID_REQUEST,
+                    "Unable to create employee profile because a field violates data constraints.");
         }
 
         OffsetDateTime now = now();
         registration.setStatus(HrRegistrationStatus.APPROVED);
         registration.setReviewedBy(reviewerUserId);
         registration.setReviewedAt(now);
-        registration.setVerificationTokenHash(null);
-        registration.setVerificationExpiresAt(null);
+        HrRegistrationMaintenanceService.scrubCredentials(registration);
         registration = registrationRepository.saveAndFlush(registration);
 
-        String recipient = registration.getWorkEmail();
-        String recipientName = registration.getFullName();
         String loginUrl = buildFrontendUrl("/login");
-        runAfterCommit(() -> sendApprovalEmailSafely(recipient, recipientName, loginUrl));
+        EmailOutboxMessage outbox = emailOutboxService.enqueueApproval(registration, loginUrl);
 
-        return toResponse(registration);
+        return toResponse(registration, outbox.getStatus().name());
     }
 
     // ------------------------------------------------------------------ reject
@@ -288,18 +365,30 @@ public class HrRegistrationService {
                 || registration.getStatus() == HrRegistrationStatus.REJECTED) {
             throw conflict("This registration request has already been reviewed.");
         }
+        if (registration.getStatus() == HrRegistrationStatus.EXPIRED) {
+            throw conflict("This registration request has already expired.");
+        }
 
         registration.setStatus(HrRegistrationStatus.REJECTED);
         registration.setReviewedBy(reviewerUserId);
         registration.setReviewedAt(now());
         registration.setRejectionReason(trimToNull(reason));
-        registration.setVerificationTokenHash(null);
-        registration.setVerificationExpiresAt(null);
+        HrRegistrationMaintenanceService.scrubCredentials(registration);
         registration = registrationRepository.saveAndFlush(registration);
-        return toResponse(registration);
+        return toResponse(registration, latestEmailStatus(registration.getId()));
     }
 
     // ---------------------------------------------------------------- helpers
+
+    private void expireStaleRequestsForEmail(String email, OffsetDateTime now) {
+        List<HrRegistrationRequest> expired =
+                registrationRepository.findExpiredPendingVerificationForEmailForUpdate(email, now);
+        for (HrRegistrationRequest item : expired) {
+            item.setStatus(HrRegistrationStatus.EXPIRED);
+            HrRegistrationMaintenanceService.scrubCredentials(item);
+            registrationRepository.saveAndFlush(item);
+        }
+    }
 
     private String resolveEmployeeCode(String requestedCode, Long registrationId) {
         String requested = trimToNull(requestedCode);
@@ -323,59 +412,42 @@ public class HrRegistrationService {
         throw conflict("Unable to allocate an employee code. Please supply one explicitly.");
     }
 
-    private HrRegistrationRequest saveRegistration(HrRegistrationRequest registration) {
-        try {
-            return registrationRepository.saveAndFlush(registration);
-        } catch (DataIntegrityViolationException ex) {
-            throw conflict("A registration request for this email is already pending review.");
+    private String latestEmailStatus(Long registrationId) {
+        if (registrationId == null) {
+            return null;
         }
+        return outboxRepository.findFirstByRegistrationIdOrderByCreatedAtDesc(registrationId)
+                .map(msg -> msg.getStatus().name())
+                .orElse(null);
     }
 
-    private void runAfterCommit(Runnable action) {
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    action.run();
+    private static boolean isActiveEmailConstraintViolation(DataIntegrityViolationException ex) {
+        return isConstraint(ex, "ux_hr_registration_active_email", "work_email");
+    }
+
+    private static boolean isConstraint(DataIntegrityViolationException ex, String... markers) {
+        Throwable cause = ex;
+        while (cause != null) {
+            if (cause instanceof ConstraintViolationException cve && cve.getConstraintName() != null) {
+                String name = cve.getConstraintName().toLowerCase(Locale.ROOT);
+                for (String marker : markers) {
+                    if (name.contains(marker.toLowerCase(Locale.ROOT))) {
+                        return true;
+                    }
                 }
-            });
-        } else {
-            action.run();
+            }
+            String message = cause.getMessage();
+            if (message != null) {
+                String lower = message.toLowerCase(Locale.ROOT);
+                for (String marker : markers) {
+                    if (lower.contains(marker.toLowerCase(Locale.ROOT))) {
+                        return true;
+                    }
+                }
+            }
+            cause = cause.getCause();
         }
-    }
-
-    private void sendVerificationEmailSafely(String recipientEmail, String recipientName,
-                                             String verificationUrl, String organizationName) {
-        if (!emailService.isEmailEnabled()) {
-            log.info("Email delivery is disabled; HR verification email was not sent.");
-            return;
-        }
-        try {
-            emailService.sendHrEmailVerificationEmail(
-                    recipientEmail, recipientName, verificationUrl, organizationName);
-        } catch (EmailDeliveryException ex) {
-            // The registration is already committed. Never log the token or URL.
-            log.error("HR verification email delivery failed; the request remains pending "
-                    + "email verification and the applicant can request a new link.");
-        }
-    }
-
-    private void sendApprovalEmailSafely(String recipientEmail, String recipientName,
-                                         String loginUrl) {
-        if (!emailService.isEmailEnabled()) {
-            log.info("Email delivery is disabled; HR approval email was not sent.");
-            return;
-        }
-        try {
-            emailService.sendHrRegistrationApprovedEmail(recipientEmail, recipientName, loginUrl);
-        } catch (EmailDeliveryException ex) {
-            log.error("HR approval email delivery failed; the approved HR account was created.");
-        }
-    }
-
-    private String buildVerificationUrl(String rawToken) {
-        return buildFrontendUrl("/hr/register/verify")
-                .concat("?token=").concat(rawToken);
+        return false;
     }
 
     private String buildFrontendUrl(String path) {
@@ -393,7 +465,23 @@ public class HrRegistrationService {
                 .toUriString();
     }
 
-    private static HrRegistrationSummaryResponse toResponse(HrRegistrationRequest request) {
+    private static HrRegistrationSummaryResponse uniformPendingResponse(RegisterHrRequest request,
+                                                                          String email) {
+        return new HrRegistrationSummaryResponse(
+                null,
+                request.fullName(),
+                email,
+                request.organizationName(),
+                HrRegistrationStatus.PENDING_EMAIL_VERIFICATION.name(),
+                null,
+                now(),
+                null,
+                null,
+                null);
+    }
+
+    private static HrRegistrationSummaryResponse toResponse(HrRegistrationRequest request,
+                                                            String emailDeliveryStatus) {
         return new HrRegistrationSummaryResponse(
                 request.getId(),
                 request.getFullName(),
@@ -403,7 +491,8 @@ public class HrRegistrationService {
                 request.getEmailVerifiedAt(),
                 request.getCreatedAt(),
                 request.getReviewedAt(),
-                request.getRejectionReason());
+                request.getRejectionReason(),
+                emailDeliveryStatus);
     }
 
     private static OffsetDateTime now() {

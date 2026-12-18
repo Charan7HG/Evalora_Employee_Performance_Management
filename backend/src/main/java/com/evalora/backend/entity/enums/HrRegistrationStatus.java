@@ -12,5 +12,6 @@ public enum HrRegistrationStatus {
     PENDING_EMAIL_VERIFICATION,
     PENDING_APPROVAL,
     APPROVED,
-    REJECTED
+    REJECTED,
+    EXPIRED
 }

@@ -332,6 +332,7 @@ public class AuthController {
             case CONFIRMATION_MISMATCH -> PASSWORD_MISMATCH_MESSAGE;
             case PASSWORD_REUSED -> PASSWORD_REUSED_MESSAGE;
             case PASSWORD_POLICY_VIOLATION -> PasswordPolicy.MESSAGE;
+            case PASSWORD_TOO_LONG -> PasswordPolicy.MAX_LENGTH_MESSAGE;
             case INVALID_RESET_TOKEN -> INVALID_RESET_TOKEN_MESSAGE;
             case DEV_RESET_NOT_CONFIGURED -> DEV_RESET_NOT_CONFIGURED_MESSAGE;
             case SUCCESS -> throw new IllegalArgumentException("SUCCESS is not a failure.");

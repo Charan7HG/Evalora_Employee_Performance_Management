@@ -7,7 +7,7 @@ production environment:
 |---|---|---|
 | Frontend (React/Vite) | Vercel | Static SPA, root directory `frontend` |
 | Backend (Spring Boot API) | Render Web Service (Docker) | Root directory repository root |
-| Database | Neon PostgreSQL (new project) | Flyway runs V1-V8 on first startup |
+| Database | Neon PostgreSQL (new project) | Flyway runs V1-V9 on first startup |
 | Transactional email | Brevo SMTP relay | JavaMailSender + STARTTLS on port 587 |
 
 All secrets stay in the Render/Vercel dashboards. Never commit `.env` files or
@@ -19,18 +19,19 @@ paste secrets into this repository.
 
 1. Create a new Neon project (do not reuse any existing production project).
 2. Create a dedicated database and role for Evalora.
-3. Copy the **pooled** connection details and convert them to JDBC format:
+3. Copy the Neon connection details and convert them to JDBC format:
 
 ```text
-DB_URL=jdbc:postgresql://<host>/<database>?sslmode=require
+DB_URL=jdbc:postgresql://<direct-host>/<database>?sslmode=require
 DB_USERNAME=<role>
 DB_PASSWORD=<password>
 ```
 
-Use a direct (non-pooled) Neon host for Flyway migrations if your plan's pooler
-does not support all session features; both hosts use `sslmode=require`.
+**Pooled vs. direct connection guidance (Neon):**
+- Use the **direct (non-pooled)** Neon endpoint (`ep-xxx.region.aws.neon.tech`, without `-pooler`) for `DB_URL` on Render when running Flyway migrations at startup. Flyway uses advisory locks and session-level statements that can fail or hang behind PgBouncer transaction pooling.
+- If you later separate migrations from runtime traffic and use a **pooled** endpoint (`ep-xxx-pooler.region.aws.neon.tech`) for application queries, keep `sslmode=require` on both URLs and run Flyway against the direct endpoint as a release step. Do not mix pooled and direct instructions in the same service without specifying which one owns Flyway.
 
-The first backend startup applies `database/migrations/V1` through `V8`. No
+The first backend startup applies `database/migrations/V1` through `V9`. No
 manual SQL is needed, and the migrations are non-destructive.
 
 ---
@@ -80,10 +81,25 @@ provider remains available when the `gmail` profile is not active.
 | `EVALORA_PRODUCTION_HR_EMAIL` | Initial HR admin email (optional recovery path) |
 | `EVALORA_PRODUCTION_HR_PASSWORD` | Strong password satisfying the policy |
 
-`EVALORA_PRODUCTION_HR_PASSWORD` must be at least 8 characters with a letter,
-a number and a special character. It is BCrypt-hashed and never logged. The
-production seeder only creates an HR account when no HR user exists yet. After
-the first HR account exists, remove the bootstrap password from Render.
+`EVALORA_PRODUCTION_HR_PASSWORD` must be at least 8 characters (and at most 72 UTF-8
+bytes) with a letter, a number and a special character. It is BCrypt-hashed and
+never logged. The production seeder checks whether an HR account already exists
+**before** validating bootstrap credentials, so leftover partial variables will
+not break restarts once an HR account exists (a warning is logged instead).
+After signing in with the initial HR account, safely remove **both**
+`EVALORA_PRODUCTION_HR_EMAIL` and `EVALORA_PRODUCTION_HR_PASSWORD` from Render
+and redeploy.
+
+Reverse proxy trust: `application-prod.properties` enables
+`evalora.http.trust-forwarded-for=true` so Render's `X-Forwarded-For` header is
+used for registration rate limiting. Only keep this enabled behind a trusted
+reverse proxy that strips or appends client IPs reliably.
+
+Email outbox operations: HR administrators can inspect outbound registration
+email handoff status (`PENDING`, `ACCEPTED`, `FAILED`, `SKIPPED_DISABLED`,
+`CANCELLED`) via `GET /api/hr/email-outbox` and trigger retries with
+`POST /api/hr/email-outbox/{id}/retry`. `ACCEPTED` indicates SMTP/API provider
+handoff only, not guaranteed inbox delivery.
 
 Health check: `GET https://<service>.onrender.com/actuator/health` returns
 `{"status":"UP"}`. Do not deploy Spring Boot as a Vercel serverless function.
@@ -138,6 +154,9 @@ the backend. Emails and CORS will use that origin.
 - [ ] No secrets are committed; `.env*` files are untracked.
 - [ ] `JWT_SECRET` and `EVALORA_OTP_PEPPER` are unique random values.
 - [ ] `EVALORA_CORS_ALLOWED_ORIGINS` lists only explicit HTTPS origins (no `*`).
-- [ ] `SPRING_PROFILES_ACTIVE=prod,gmail` keeps dev bootstrap/reset beans off.
-- [ ] Production bootstrap HR password is removed after first account creation.
+- [ ] `SPRING_PROFILES_ACTIVE=prod,gmail` keeps dev bootstrap/reset beans off (no default profile exists).
+- [ ] Both `EVALORA_PRODUCTION_HR_EMAIL` and `EVALORA_PRODUCTION_HR_PASSWORD` are removed after first account creation.
+- [ ] `DB_URL` uses the Neon direct (non-pooled) host with `sslmode=require` while Flyway runs at startup.
+- [ ] Vercel security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, HSTS, CSP) are active in `frontend/vercel.json`.
 - [ ] Swagger/OpenAPI is disabled by the `prod` profile.
+- [ ] Email configuration is verified: startup fails fast when `EVALORA_EMAIL_ENABLED=true` and SMTP/Brevo credentials are missing or sender uses `.local`.

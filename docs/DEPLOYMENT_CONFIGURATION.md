@@ -18,7 +18,7 @@ Related: `docs/SETUP_GUIDE.md` (local development) and `docs/GITHUB_PREPARATION_
 | `DB_USERNAME` | Yes | Database user. |
 | `DB_PASSWORD` | Yes | Database password. Store only in the platform's secret manager. |
 | `JWT_SECRET` | Yes | HMAC signing secret, at least 32 bytes of UTF-8. Generate per environment; never reuse a local value. |
-| `SPRING_PROFILES_ACTIVE` | Yes in production | Must be a non-`dev` value. Use `prod,gmail` for Gmail SMTP or `prod` alone for Brevo. `dev` enables the HR bootstrap and the development password reset. |
+| `SPRING_PROFILES_ACTIVE` | Yes (no default) | Must explicitly specify `dev`, `prod`, `test`, `e2e-capture`, or `e2e-bootstrap`. Use `prod,gmail` for Gmail/Brevo SMTP or `prod` alone for the Brevo HTTP API. `dev` enables the HR bootstrap and the development password reset. |
 
 ### Backend (optional)
 
@@ -56,11 +56,12 @@ Related: `docs/SETUP_GUIDE.md` (local development) and `docs/GITHUB_PREPARATION_
 
 ## 2. Profiles
 
-- `application.properties` no longer sets `spring.profiles.active`.
+- `application.properties` has **no default** `spring.profiles.active` value.
+- `EnvironmentProfileValidator` refuses startup when no explicit environment profile (`dev`, `prod`, `test`, `e2e-capture`, or `e2e-bootstrap`) is active, or when incompatible profiles are combined (e.g. `dev,prod` or `prod,e2e-capture`).
 - Local development gets `SPRING_PROFILES_ACTIVE=dev` from the untracked `.env` file (see `.env.example`).
-- Production **must** set `SPRING_PROFILES_ACTIVE=prod` (or another non-`dev` value).
-- `BootstrapHrSeeder` and `DevPasswordResetController` are `@Profile("dev")`, so they do not exist under `prod`.
-- The tests `BootstrapHrSeederNotDevIntegrationTest` and `BootstrapHrSeederDevIntegrationTest` prove this behavior.
+- Production **must** set `SPRING_PROFILES_ACTIVE=prod` (or `prod,gmail`).
+- `BootstrapHrSeeder` and `DevPasswordResetController` are `@Profile("dev")`, and `SecurityConfig` only permits `POST /api/auth/dev-reset-password` when `dev` is active and `prod` is not.
+- The tests `BootstrapHrSeederNotDevIntegrationTest`, `BootstrapHrSeederDevIntegrationTest`, `EnvironmentProfileValidatorTest`, and `HrRegistrationHardeningIntegrationTest` prove this behavior.
 - Email provider selection is mutually exclusive:
   - `prod,gmail` → `GmailEmailService` (SMTP with a Google App Password).
   - `prod` (without `gmail`) → `BrevoEmailService`.
@@ -146,11 +147,13 @@ them out of spam and make links trustworthy:
 
 ## 5. Flyway migrations
 
-- Canonical SQL lives in `database/migrations` (`V1`–`V7`).
+- Canonical SQL lives in `database/migrations` (`V1`–`V9`).
+- V9 widens `employees.department` to `VARCHAR(150)`, adds `EXPIRED` status and nullable `password_hash` for scrubbing on `hr_registration_requests`, adds `rate_limit_buckets`, and adds `email_outbox_messages`.
 - The Maven build copies `database/migrations/*.sql` to `db/migration` inside the jar.
 - Local default: `filesystem:../database/migrations` (run from `backend/`).
 - Container/Render: set `MIGRATIONS_LOCATION=classpath:db/migration` to use the packaged copy, or mount an external
   directory and point at `filesystem:/abs/path`.
+- For Neon PostgreSQL, use the **direct (non-pooled)** endpoint whenever Flyway executes at startup (advisory locks require session affinity).
 - `spring.flyway.fail-on-missing-locations=true` makes a missing location a startup failure instead of a silent skip.
 - `spring.jpa.hibernate.ddl-auto=validate` ensures Hibernate never changes the schema.
 - Do not edit or rename an applied migration; add a new version.
@@ -208,3 +211,24 @@ The repository Dockerfiles follow these rules:
 - `.env.example` contains placeholders only.
 - Test properties use an in-memory H2 database and a clearly labelled test-only JWT secret.
 - Before the first commit, run `git status --ignored` and confirm `.env` is not staged.
+
+---
+
+## 10. Process-local OTP limitation and proposed persistent storage
+
+Password-reset OTPs and OTP rate-limit counters inside `PasswordService` are currently held in process-local `ConcurrentHashMap` instances:
+
+- **Single-instance assumption:** OTPs issued by one backend replica cannot be verified by another replica.
+- **Restart volatility:** All pending OTPs and OTP rate-limit counters are lost on backend restart/redeploy.
+- **Memory bounds:** Entries are cleared on successful verification, expiry lookup, or max failed attempts, but an unverified burst from many addresses can grow the map until the next lookup/restart.
+
+**Current mitigations:**
+- Password-reset OTPs are HMAC-SHA256 hashed using `EVALORA_OTP_PEPPER` (required outside `dev`), expire in 10 minutes, allow at most 5 failed attempts, and invalidate old OTPs per user.
+- Public HR registration rate limits already use persistent PostgreSQL storage (`rate_limit_buckets`, migration `V9`).
+
+**Proposed persistent storage for password-reset OTPs (next hardening pass):**
+1. Add a Flyway migration creating `password_reset_otps`:
+   - `id`, `user_id` (FK → `users.id ON DELETE CASCADE`), `otp_hmac` (`VARCHAR(64)`), `expires_at`, `used_at`, `failed_attempts`, `created_at`, `updated_at`.
+2. Reuse the existing `RateLimitStore` (`rate_limit_buckets`) for OTP request limits and resend cooldowns so limits survive restarts and work across multiple instances.
+3. Schedule periodic cleanup of expired/used `password_reset_otps` rows alongside `HrRegistrationMaintenanceService`.
+4. Alternatively, back OTPs and OTP counters with Redis (TTL-based atomic keys) if multi-region horizontal scaling is introduced.

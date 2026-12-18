@@ -15,5 +15,6 @@ public record HrRegistrationSummaryResponse(
         OffsetDateTime emailVerifiedAt,
         OffsetDateTime createdAt,
         OffsetDateTime reviewedAt,
-        String rejectionReason) {
+        String rejectionReason,
+        String emailDeliveryStatus) {
 }

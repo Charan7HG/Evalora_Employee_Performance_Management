@@ -41,10 +41,14 @@ public class BrevoEmailService implements EmailService {
         SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
         requestFactory.setConnectTimeout(Duration.ofSeconds(5));
         requestFactory.setReadTimeout(Duration.ofSeconds(10));
+        String apiKey = environment.getProperty("BREVO_API_KEY");
+        if (apiKey == null || apiKey.isBlank()) {
+            apiKey = environment.getProperty("evalora.brevo.api-key", "");
+        }
         this.restClient = RestClient.builder()
                 .baseUrl("https://api.brevo.com/v3/smtp/email")
                 .requestFactory(requestFactory)
-                .defaultHeader("api-key", environment.getProperty("BREVO_API_KEY", ""))
+                .defaultHeader("api-key", apiKey.trim())
                 .defaultHeader("accept", "application/json")
                 .defaultHeader("content-type", "application/json")
                 .build();

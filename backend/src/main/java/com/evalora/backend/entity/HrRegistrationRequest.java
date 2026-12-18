@@ -38,8 +38,8 @@ public class HrRegistrationRequest extends BaseEntity {
     @Column(name = "organization_name", nullable = false, length = 150)
     private String organizationName;
 
-    /** BCrypt hash only - the plain password is never stored or logged. */
-    @Column(name = "password_hash", nullable = false, length = 100)
+    /** BCrypt hash only - the plain password is never stored or logged. Scrubbed on terminal states. */
+    @Column(name = "password_hash", length = 100)
     private String passwordHash;
 
     @Enumerated(EnumType.STRING)

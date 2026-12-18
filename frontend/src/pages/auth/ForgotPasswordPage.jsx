@@ -8,13 +8,7 @@ import {
   verifyResetOtp,
 } from '../../api/authApi.js'
 import PasswordField from '../../components/PasswordField.jsx'
-
-const PASSWORD_POLICY_MESSAGE =
-  'Password must be at least 8 characters long and contain a letter, a number and a special character.'
-
-function passwordIsValid(password) {
-  return /^(?=.*[A-Za-z])(?=.*\d)(?=.*[^A-Za-z0-9\s]).{8,}$/.test(password)
-}
+import { getPasswordPolicyError } from '../../utils/passwordPolicy.js'
 
 /** Forgot Password page with OTP-based flow.
  *  1. Enter email → sends 6-digit OTP via Brevo.
@@ -59,8 +53,9 @@ export default function ForgotPasswordPage() {
           return
         }
 
-        if (!passwordIsValid(newPassword)) {
-          setErrorMessage(PASSWORD_POLICY_MESSAGE)
+        const passwordError = getPasswordPolicyError(newPassword)
+        if (passwordError) {
+          setErrorMessage(passwordError)
           return
         }
 

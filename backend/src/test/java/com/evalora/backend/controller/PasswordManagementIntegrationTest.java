@@ -308,7 +308,7 @@ class PasswordManagementIntegrationTest {
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "newPassword", NEW_PASSWORD,
                                 "confirmPassword", NEW_PASSWORD))))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isUnauthorized());
 
         assertThat(passwordEncoder.matches(PASSWORD, reloadEmployee().getPasswordHash())).isTrue();
     }

@@ -2,10 +2,8 @@ import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { activateAccount } from '../../api/authApi.js'
 import { getApiErrorMessage } from '../../api/axiosInstance.js'
+import { getPasswordPolicyError } from '../../utils/passwordPolicy.js'
 
-const PASSWORD_PATTERN = /^(?=.*[A-Za-z])(?=.*\d)(?=.*[^A-Za-z0-9\s]).{8,}$/
-const PASSWORD_MESSAGE =
-  'Password must be at least 8 characters long and contain a letter, a number and a special character.'
 const MISSING_TOKEN_MESSAGE =
   'This activation link is invalid or incomplete. Ask your HR administrator to resend the activation email.'
 
@@ -29,8 +27,9 @@ export default function ActivateAccountPage() {
       setMessage('New password and confirmation do not match.')
       return
     }
-    if (!PASSWORD_PATTERN.test(newPassword)) {
-      setMessage(PASSWORD_MESSAGE)
+    const passwordError = getPasswordPolicyError(newPassword)
+    if (passwordError) {
+      setMessage(passwordError)
       return
     }
 

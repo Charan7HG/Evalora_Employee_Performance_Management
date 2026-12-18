@@ -67,6 +67,9 @@ export function getApiErrorMessage(error) {
   if (status === 423) {
     return serverMessage || 'Your account is temporarily locked. Please try again later.'
   }
+  if (status === 429) {
+    return serverMessage || 'Too many requests. Please wait a moment and try again.'
+  }
   if (status >= 500) {
     return 'Evalora could not complete your request. Please try again later.'
   }

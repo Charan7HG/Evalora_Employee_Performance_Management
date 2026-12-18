@@ -75,6 +75,8 @@ describe('HR access requests page', () => {
     renderPage()
 
     expect(await screen.findByText('Applicant 01')).toBeTruthy()
+    expect(screen.getByRole('table', { name: 'HR access requests' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Expired/ })).toBeTruthy()
     expect(screen.getByText('Applicant 10')).toBeTruthy()
     expect(screen.queryByText('Applicant 11')).toBeNull()
     expect(screen.getByRole('navigation', { name: 'Pagination' }).textContent)

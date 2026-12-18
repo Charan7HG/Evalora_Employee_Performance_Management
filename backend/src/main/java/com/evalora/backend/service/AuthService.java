@@ -9,6 +9,7 @@ import com.evalora.backend.repository.UserRepository;
 import com.evalora.backend.security.JwtProperties;
 import com.evalora.backend.security.JwtService;
 import com.evalora.backend.util.EmailNormalizer;
+import com.evalora.backend.util.PasswordPolicy;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -80,7 +81,8 @@ public class AuthService {
         // The lock has expired: forget the old sequence before checking again.
         clearExpiredLock(user);
 
-        if (!passwordEncoder.matches(rawPassword, user.getPasswordHash())) {
+        if (PasswordPolicy.exceedsMaxBytes(rawPassword)
+                || !passwordEncoder.matches(rawPassword, user.getPasswordHash())) {
             registerFailedAttempt(user, now);
             userRepository.save(user);
             return LoginResult.failure(LoginFailure.INVALID_CREDENTIALS);

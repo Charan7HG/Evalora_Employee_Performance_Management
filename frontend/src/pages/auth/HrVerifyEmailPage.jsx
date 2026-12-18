@@ -4,11 +4,26 @@ import { getApiErrorMessage } from '../../api/axiosInstance.js'
 import { resendHrVerification, verifyHrEmail } from '../../api/hrRegistrationApi.js'
 import Icon from '../../components/Icon.jsx'
 
+function classifyVerifyError(error) {
+  const status = error?.response?.status
+  if (!error?.response) {
+    return 'temporary'
+  }
+  if (status === 429) {
+    return 'rate_limited'
+  }
+  if (status >= 500) {
+    return 'temporary'
+  }
+  return 'expired'
+}
+
 export default function HrVerifyEmailPage() {
   const [searchParams] = useSearchParams()
   const token = searchParams.get('token')
-  const startedRef = useRef(false)
-  const [status, setStatus] = useState(token ? 'verifying' : 'error')
+  const inFlightRef = useRef(new Map())
+  const [attempt, setAttempt] = useState(0)
+  const [status, setStatus] = useState(token ? 'verifying' : 'expired')
   const [message, setMessage] = useState(
     token ? '' : 'This verification link is invalid or has expired.',
   )
@@ -16,12 +31,18 @@ export default function HrVerifyEmailPage() {
   const [resendState, setResendState] = useState({ busy: false, message: '', error: '' })
 
   useEffect(() => {
-    if (!token || startedRef.current) {
-      return
+    if (!token) {
+      return undefined
     }
-    startedRef.current = true
     let active = true
-    verifyHrEmail(token)
+    const key = `${token}:${attempt}`
+    let promise = inFlightRef.current.get(key)
+    if (!promise) {
+      promise = verifyHrEmail(token)
+      inFlightRef.current.set(key, promise)
+    }
+
+    promise
       .then((result) => {
         if (!active) {
           return
@@ -36,14 +57,32 @@ export default function HrVerifyEmailPage() {
         if (!active) {
           return
         }
-        const serverMessage = error?.response?.data?.message
-        setMessage(serverMessage || getApiErrorMessage(error))
-        setStatus('error')
+        const kind = classifyVerifyError(error)
+        if (kind === 'temporary') {
+          setMessage(
+            'We could not reach the server to verify your email right now. Your link has not been used—please try again.',
+          )
+        } else if (kind === 'rate_limited') {
+          setMessage(
+            error?.response?.data?.message
+              || 'Too many requests. Please wait a moment and try again.',
+          )
+        } else {
+          setMessage(error?.response?.data?.message || getApiErrorMessage(error))
+        }
+        setStatus(kind)
       })
+
     return () => {
       active = false
     }
-  }, [token])
+  }, [token, attempt])
+
+  function handleRetry() {
+    setStatus('verifying')
+    setMessage('')
+    setAttempt((current) => current + 1)
+  }
 
   async function handleResend(event) {
     event.preventDefault()
@@ -61,7 +100,7 @@ export default function HrVerifyEmailPage() {
         busy: false,
         error: '',
         message: result?.message
-          || 'If a pending registration exists for that email, a new verification link has been sent.',
+          || 'If a pending registration exists for that email, verification instructions have been queued.',
       })
     } catch (error) {
       setResendState({ busy: false, message: '', error: getApiErrorMessage(error) })
@@ -108,6 +147,37 @@ export default function HrVerifyEmailPage() {
             </p>
           </div>
           <Link className="primary-link button-full" to="/login">Go to sign in</Link>
+        </section>
+      </main>
+    )
+  }
+
+  if (status === 'temporary' || status === 'rate_limited') {
+    return (
+      <main className="auth-page">
+        <section className="auth-card" aria-labelledby="hr-verify-title">
+          <div className="auth-brand">
+            <div className="brand-mark" aria-hidden="true">E</div>
+            <span className="auth-brand-name">Evalora</span>
+          </div>
+          <div className="auth-status-icon auth-status-error" aria-hidden="true">
+            <Icon name="alert" size={24} />
+          </div>
+          <p className="eyebrow">HR ACCESS</p>
+          <h1 id="hr-verify-title">
+            {status === 'rate_limited' ? 'Too many attempts' : 'Unable to verify right now'}
+          </h1>
+          <p className="intro" role="alert">{message}</p>
+          <button
+            className="primary-button button-full"
+            type="button"
+            onClick={handleRetry}
+          >
+            Try again
+          </button>
+          <p className="auth-links">
+            <Link to="/login">Back to sign in</Link>
+          </p>
         </section>
       </main>
     )

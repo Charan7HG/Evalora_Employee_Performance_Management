@@ -31,7 +31,7 @@ public record CreateStaffRequest(
         @Size(max = 30, message = "Employee code must be at most 30 characters.")
         String employeeCode,
 
-        @Size(max = 100, message = "Department must be at most 100 characters.")
+        @Size(max = 150, message = "Department must be at most 150 characters.")
         String department,
 
         @Size(max = 100, message = "Designation must be at most 100 characters.")

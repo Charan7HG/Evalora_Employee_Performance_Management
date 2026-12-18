@@ -49,7 +49,7 @@ public class Employee extends BaseEntity {
     @Column(name = "full_name", nullable = false, length = 150)
     private String fullName;
 
-    @Column(name = "department", length = 100)
+    @Column(name = "department", length = 150)
     private String department;
 
     @Column(name = "designation", length = 100)

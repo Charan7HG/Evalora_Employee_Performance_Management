@@ -54,6 +54,16 @@ public class ProductionHrBootstrapSeeder implements ApplicationRunner {
         String password = (rawPassword == null || rawPassword.isBlank())
                 ? null : rawPassword;
 
+        if (userRepository.existsByRole(Role.HR)) {
+            if (email != null || password != null) {
+                log.warn("An HR account already exists. Production bootstrap skipped; "
+                        + "remove leftover EVALORA_PRODUCTION_HR_* credentials from the environment.");
+            } else {
+                log.info("An HR account already exists. Production bootstrap skipped.");
+            }
+            return;
+        }
+
         if (email == null && password == null) {
             log.info("Production HR bootstrap is not configured. No account created.");
             return;
@@ -64,15 +74,11 @@ public class ProductionHrBootstrapSeeder implements ApplicationRunner {
                     "Production HR bootstrap requires both email and password.");
         }
 
-        if (!PasswordPolicy.isValid(password)) {
+        String policyViolation = PasswordPolicy.violationMessage(password);
+        if (policyViolation != null) {
             throw new IllegalStateException(
                     "Production HR bootstrap password does not satisfy the password policy. "
-                            + PasswordPolicy.MESSAGE);
-        }
-
-        if (userRepository.existsByRole(Role.HR)) {
-            log.info("An HR account already exists. Production bootstrap skipped.");
-            return;
+                            + policyViolation);
         }
 
         String normalizedEmail = EmailNormalizer.normalize(email);

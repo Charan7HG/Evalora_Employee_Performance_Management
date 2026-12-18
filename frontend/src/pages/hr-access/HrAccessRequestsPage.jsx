@@ -18,6 +18,7 @@ const FILTERS = [
   { value: 'PENDING_EMAIL_VERIFICATION', label: 'Email pending' },
   { value: 'APPROVED', label: 'Approved' },
   { value: 'REJECTED', label: 'Rejected' },
+  { value: 'EXPIRED', label: 'Expired' },
 ]
 
 const STATUS_LABELS = {
@@ -25,6 +26,15 @@ const STATUS_LABELS = {
   PENDING_EMAIL_VERIFICATION: 'Email pending',
   APPROVED: 'Approved',
   REJECTED: 'Rejected',
+  EXPIRED: 'Expired',
+}
+
+const EMAIL_STATUS_LABELS = {
+  PENDING: 'Email queued',
+  ACCEPTED: 'Email accepted by provider',
+  FAILED: 'Email failed',
+  SKIPPED_DISABLED: 'Email skipped (disabled)',
+  CANCELLED: 'Email cancelled',
 }
 
 function formatDateTime(value) {
@@ -220,6 +230,7 @@ export default function HrAccessRequestsPage() {
             <>
               <div className="staff-table-wrap">
                 <table className="staff-table hr-access-table">
+                  <caption className="sr-only">HR access requests</caption>
                   <thead>
                     <tr>
                       <th scope="col">Applicant</th>
@@ -243,9 +254,17 @@ export default function HrAccessRequestsPage() {
                           </td>
                           <td>{request.organizationName}</td>
                           <td>
-                            <span className={`status-pill status-${statusTone(request.status)}`}>
-                              {STATUS_LABELS[request.status] || request.status}
-                            </span>
+                            <div className="table-primary-cell">
+                              <span className={`status-pill status-${statusTone(request.status)}`}>
+                                {STATUS_LABELS[request.status] || request.status}
+                              </span>
+                              {request.emailDeliveryStatus && (
+                                <span className="table-muted-note">
+                                  {EMAIL_STATUS_LABELS[request.emailDeliveryStatus]
+                                    || request.emailDeliveryStatus}
+                                </span>
+                              )}
+                            </div>
                           </td>
                           <td>{formatDateTime(request.createdAt)}</td>
                           <td>

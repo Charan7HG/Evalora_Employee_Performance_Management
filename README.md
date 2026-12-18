@@ -31,9 +31,13 @@ PostgreSQL stores all data, and Flyway owns the schema so application code never
 - Role-specific dashboards with workflow counters and current-cycle information.
 - Published results with frozen KPI snapshots and persisted scores.
 - Swagger / OpenAPI documentation for the REST API.
-- Versioned PostgreSQL schema migrations (Flyway `V1`-`V8`).
+- Versioned PostgreSQL schema migrations (Flyway `V1`-`V9`).
+- Explicit Spring profile enforcement (`EnvironmentProfileValidator` refuses startup without `dev`, `prod`, `test`, `e2e-capture`, or `e2e-bootstrap`, and rejects conflicting combinations such as `dev,prod`).
+- Persistent rate limiting (`rate_limit_buckets`), durable email outbox tracking (`email_outbox_messages`) with honest `ACCEPTED` provider-handoff status, scheduled retries, and HR-only inspection/retry endpoints (`/api/hr/email-outbox`).
 - Configurable CORS allow-list, environment-driven configuration, and separate local/production Spring profiles.
-- Forgot password with a 6-digit OTP delivered by the configured email provider (JavaMailSender SMTP with authentication and STARTTLS when the `gmail` profile is active, or the legacy Brevo HTTP API when it is off). Same generic response for unknown, disabled, and existing accounts. HTML email templates cover activation, HR email verification, HR approval/rejection, and password reset; delivery failures are reported safely and secrets/OTPs are never logged.
+- Password policy enforces 8+ characters and BCrypt's 72 UTF-8 byte ceiling across registration, activation, reset, change, login, and bootstrap seeders.
+- Expired or terminal HR registration requests have password hashes and verification tokens scrubbed immediately and are purged after 90 days.
+- Forgot password with a 6-digit OTP delivered by the configured email provider (JavaMailSender SMTP with authentication and STARTTLS when the `gmail` profile is active, or the legacy Brevo HTTP API when it is off). Same generic response for unknown, disabled, and existing accounts. HTML email templates cover activation, HR email verification, HR approval/rejection, and password reset; delivery failures are reported safely and secrets/OTPs are never logged. Note: password-reset OTPs are currently stored in process-local memory (see [`docs/DEPLOYMENT_CONFIGURATION.md`](docs/DEPLOYMENT_CONFIGURATION.md#10-process-local-otp-limitation-and-proposed-persistent-storage)).
 - Password reset after OTP verification.
 - Change password for authenticated accounts.
 - JWT session invalidation after password change or reset (token versioning).
@@ -107,7 +111,7 @@ PMS/
 │   ├── .env.example
 │   └── src/                      Pages, components, API clients, tests
 ├── database/
-│   └── migrations/               Flyway V1–V8 SQL (canonical schema)
+│   └── migrations/               Flyway V1–V9 SQL (canonical schema)
 ├── docs/                         Setup, API, security, database, scoring and deployment docs
 ├── .env.example                  Local environment template (placeholders only)
 ├── .gitignore
@@ -177,7 +181,7 @@ The backend loads the repository-root `.env` through
 | `DB_PASSWORD` | Yes | Local database password |
 | `JWT_SECRET` | Yes | HS256 signing key, at least 32 bytes. The backend refuses to start without it |
 | `JWT_EXPIRATION` | No | Token lifetime in milliseconds; defaults to 8 hours (`28800000`) |
-| `SPRING_PROFILES_ACTIVE` | Local: `dev` | Enables the dev-only HR bootstrap and password-reset helper. Production must use a non-`dev` value |
+| `SPRING_PROFILES_ACTIVE` | Required (no default) | Must explicitly specify `dev`, `prod`, `test`, `e2e-capture`, or `e2e-bootstrap`. `gmail` can be added as a provider profile (e.g. `prod,gmail`). Startup fails if missing or conflicting (e.g. `dev,prod`). |
 | `EVALORA_BOOTSTRAP_HR_EMAIL` | Dev only | Initial HR account email created by the `dev` seeder |
 | `EVALORA_BOOTSTRAP_HR_PASSWORD` | Dev only | Initial HR password; must satisfy the password policy |
 | `EVALORA_BOOTSTRAP_HR_EMPLOYEE_CODE` | No | Defaults to `HR-001` |

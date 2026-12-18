@@ -82,9 +82,10 @@ public class BootstrapHrSeeder implements ApplicationRunner {
                     + "EVALORA_BOOTSTRAP_HR_EMAIL and EVALORA_BOOTSTRAP_HR_PASSWORD, or neither. "
                     + "No account was created.");
         }
-        if (!PasswordPolicy.isValid(password)) {
+        String policyViolation = PasswordPolicy.violationMessage(password);
+        if (policyViolation != null) {
             throw new IllegalStateException("EVALORA_BOOTSTRAP_HR_PASSWORD does not satisfy the password policy. "
-                    + PasswordPolicy.MESSAGE);
+                    + policyViolation);
         }
 
         String normalizedEmail = EmailNormalizer.normalize(email);

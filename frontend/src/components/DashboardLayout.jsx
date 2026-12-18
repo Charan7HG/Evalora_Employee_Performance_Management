@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/useAuth.js'
 import { dashboardPathForRole } from '../utils/roles.js'
@@ -10,12 +10,50 @@ const ROLE_LABELS = {
   EMPLOYEE: 'Employee workspace',
 }
 
+function getIsMobileViewport() {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return false
+  }
+  return window.matchMedia('(max-width: 960px)').matches
+}
+
 export default function DashboardLayout({ children }) {
   const { user, signOut } = useAuth()
   const location = useLocation()
   const [navOpenForPath, setNavOpenForPath] = useState(null)
+  const [isMobile, setIsMobile] = useState(getIsMobileViewport)
+  const toggleButtonRef = useRef(null)
+  const closeButtonRef = useRef(null)
+  const wasOpenRef = useRef(false)
   const isNavOpen = navOpenForPath === location.pathname
   const dashboardPath = dashboardPathForRole(user.role)
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return undefined
+    }
+    const query = window.matchMedia('(max-width: 960px)')
+    const handleChange = (event) => setIsMobile(event.matches)
+    if (typeof query.addEventListener === 'function') {
+      query.addEventListener('change', handleChange)
+      return () => query.removeEventListener('change', handleChange)
+    }
+    query.addListener(handleChange)
+    return () => query.removeListener(handleChange)
+  }, [])
+
+  useEffect(() => {
+    if (isNavOpen) {
+      wasOpenRef.current = true
+      closeButtonRef.current?.focus()
+      return undefined
+    }
+    if (wasOpenRef.current) {
+      wasOpenRef.current = false
+      toggleButtonRef.current?.focus()
+    }
+    return undefined
+  }, [isNavOpen])
 
   const navigation = [
     { label: 'Dashboard', path: dashboardPath, icon: 'dashboard' },
@@ -50,6 +88,7 @@ export default function DashboardLayout({ children }) {
     }
     const handleKeyDown = (event) => {
       if (event.key === 'Escape') {
+        event.preventDefault()
         setNavOpenForPath(null)
       }
     }
@@ -58,16 +97,23 @@ export default function DashboardLayout({ children }) {
   }, [isNavOpen])
 
   const initial = (user.fullName || user.email || 'E').trim().charAt(0).toUpperCase() || 'E'
+  const sidebarHidden = isMobile && !isNavOpen
 
   return (
     <div className={`dashboard-shell${isNavOpen ? ' nav-open' : ''}`}>
-      <aside className="dashboard-sidebar" id="dashboard-sidebar">
+      <aside
+        className="dashboard-sidebar"
+        id="dashboard-sidebar"
+        aria-hidden={sidebarHidden ? true : undefined}
+        inert={sidebarHidden ? true : undefined}
+      >
         <div className="sidebar-brand-row">
           <Link className="wordmark" to={dashboardPath}>
             <span className="wordmark-mark" aria-hidden="true">E</span>
             <span>Evalora</span>
           </Link>
           <button
+            ref={closeButtonRef}
             className="icon-button sidebar-close-button"
             type="button"
             aria-label="Close navigation"
@@ -111,6 +157,7 @@ export default function DashboardLayout({ children }) {
         <header className="dashboard-header">
           <div className="header-left">
             <button
+              ref={toggleButtonRef}
               className="icon-button nav-toggle-button"
               type="button"
               aria-label="Open navigation"

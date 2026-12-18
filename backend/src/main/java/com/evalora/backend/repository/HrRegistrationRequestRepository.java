@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -29,6 +30,34 @@ public interface HrRegistrationRequestRepository extends JpaRepository<HrRegistr
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select r from HrRegistrationRequest r where r.id = :id")
     Optional<HrRegistrationRequest> findByIdForUpdate(@Param("id") Long id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select r from HrRegistrationRequest r "
+            + "where lower(r.workEmail) = lower(:email) "
+            + "and r.status = com.evalora.backend.entity.enums.HrRegistrationStatus.PENDING_EMAIL_VERIFICATION "
+            + "and (r.verificationExpiresAt is null or r.verificationExpiresAt <= :now)")
+    List<HrRegistrationRequest> findExpiredPendingVerificationForEmailForUpdate(
+            @Param("email") String email, @Param("now") OffsetDateTime now);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select r from HrRegistrationRequest r "
+            + "where r.status = com.evalora.backend.entity.enums.HrRegistrationStatus.PENDING_EMAIL_VERIFICATION "
+            + "and (r.verificationExpiresAt is null or r.verificationExpiresAt <= :now)")
+    List<HrRegistrationRequest> findExpiredPendingVerificationForUpdate(
+            @Param("now") OffsetDateTime now);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select r from HrRegistrationRequest r "
+            + "where r.status = com.evalora.backend.entity.enums.HrRegistrationStatus.PENDING_APPROVAL "
+            + "and r.updatedAt < :cutoff")
+    List<HrRegistrationRequest> findStalePendingApprovalForUpdate(
+            @Param("cutoff") OffsetDateTime cutoff);
+
+    @Query("select r from HrRegistrationRequest r "
+            + "where r.status in :statuses and r.updatedAt < :cutoff")
+    List<HrRegistrationRequest> findTerminalOlderThan(
+            @Param("statuses") Collection<HrRegistrationStatus> statuses,
+            @Param("cutoff") OffsetDateTime cutoff);
 
     List<HrRegistrationRequest> findAllByOrderByCreatedAtDesc();
 

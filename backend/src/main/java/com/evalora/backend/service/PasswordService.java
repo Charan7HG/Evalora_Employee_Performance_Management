@@ -101,8 +101,9 @@ public class PasswordService {
         if (!Objects.equals(newPassword, confirmPassword)) {
             return PasswordOperationResult.CONFIRMATION_MISMATCH;
         }
-        if (!PasswordPolicy.isValid(newPassword)) {
-            return PasswordOperationResult.PASSWORD_POLICY_VIOLATION;
+        PasswordOperationResult policyFailure = validatePassword(newPassword);
+        if (policyFailure != null) {
+            return policyFailure;
         }
 
         User user = userRepository.findByIdForUpdate(userId).orElse(null);
@@ -111,6 +112,7 @@ public class PasswordService {
         }
 
         if (currentPassword == null
+                || PasswordPolicy.exceedsMaxBytes(currentPassword)
                 || !passwordEncoder.matches(currentPassword, user.getPasswordHash())) {
             return PasswordOperationResult.CURRENT_PASSWORD_INCORRECT;
         }
@@ -273,8 +275,9 @@ public class PasswordService {
         if (!Objects.equals(newPassword, confirmPassword)) {
             return ActivationResult.failure(ACTIVATION_PASSWORD_MISMATCH_MESSAGE);
         }
-        if (!PasswordPolicy.isValid(newPassword)) {
-            return ActivationResult.failure(PasswordPolicy.MESSAGE);
+        String violation = PasswordPolicy.violationMessage(newPassword);
+        if (violation != null) {
+            return ActivationResult.failure(violation);
         }
         if (tokenHash == null || tokenHash.isBlank()) {
             return ActivationResult.failure(ACTIVATION_INVALID_MESSAGE);
@@ -361,8 +364,9 @@ public class PasswordService {
         if (!Objects.equals(newPassword, confirmPassword)) {
             return PasswordOperationResult.CONFIRMATION_MISMATCH;
         }
-        if (!PasswordPolicy.isValid(newPassword)) {
-            return PasswordOperationResult.PASSWORD_POLICY_VIOLATION;
+        PasswordOperationResult policyFailure = validatePassword(newPassword);
+        if (policyFailure != null) {
+            return policyFailure;
         }
 
         String email = EmailNormalizer.normalize(devResetEmail);
@@ -397,8 +401,9 @@ public class PasswordService {
         if (!Objects.equals(newPassword, confirmPassword)) {
             return PasswordOperationResult.CONFIRMATION_MISMATCH;
         }
-        if (!PasswordPolicy.isValid(newPassword)) {
-            return PasswordOperationResult.PASSWORD_POLICY_VIOLATION;
+        PasswordOperationResult policyFailure = validatePassword(newPassword);
+        if (policyFailure != null) {
+            return policyFailure;
         }
         if (rawTicket == null || rawTicket.isBlank()) {
             return PasswordOperationResult.INVALID_RESET_TOKEN;
@@ -435,6 +440,16 @@ public class PasswordService {
     }
 
     // ------------------------------------------------------------- helper methods
+
+    private static PasswordOperationResult validatePassword(String password) {
+        if (PasswordPolicy.exceedsMaxBytes(password)) {
+            return PasswordOperationResult.PASSWORD_TOO_LONG;
+        }
+        if (!PasswordPolicy.isValid(password)) {
+            return PasswordOperationResult.PASSWORD_POLICY_VIOLATION;
+        }
+        return null;
+    }
 
     /**
      * Resolve the OTP pepper.
