@@ -68,7 +68,7 @@ export default function ChangePasswordPage() {
 
   return (
     <section aria-labelledby="change-password-title">
-      <p className="dashboard-eyebrow">Account</p>
+      <p className="dashboard-eyebrow">Account security</p>
       <h1 id="change-password-title">Change password</h1>
       <p className="dashboard-intro">
         Your current password is required. Passwords are never shown in logs or

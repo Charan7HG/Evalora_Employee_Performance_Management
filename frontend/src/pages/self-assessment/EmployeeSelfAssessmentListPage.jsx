@@ -1,8 +1,11 @@
 import { useCallback } from 'react'
 import { Link } from 'react-router-dom'
 import { getSelfAssessmentCycles } from '../../api/selfAssessmentApi.js'
+import Icon from '../../components/Icon.jsx'
 import ManagementRequestState from '../../components/ManagementRequestState.jsx'
+import Pagination from '../../components/Pagination.jsx'
 import { useApiResource } from '../../hooks/useApiResource.js'
+import usePagination from '../../hooks/usePagination.js'
 
 function displayDate(value) {
   return value || 'Not provided'
@@ -15,6 +18,15 @@ function formatStatus(value) {
 export default function EmployeeSelfAssessmentListPage() {
   const loader = useCallback(() => getSelfAssessmentCycles(), [])
   const { data, error, isLoading, retry } = useApiResource(loader, 'employee-self-assessment-cycles')
+  const assignments = Array.isArray(data) ? data : []
+  const {
+    page,
+    setPage,
+    pageCount,
+    visibleItems,
+    total,
+    pageSize,
+  } = usePagination(assignments, { pageSize: 10 })
 
   return (
     <section aria-labelledby="self-assessment-list-title">
@@ -24,12 +36,16 @@ export default function EmployeeSelfAssessmentListPage() {
         Review your assigned performance cycles and complete your self-assessment.
       </p>
       <ManagementRequestState error={error} isLoading={isLoading} onRetry={retry} />
-      {data && !error && data.length === 0 && (
-        <p className="management-empty">You do not have any published performance cycle assignments.</p>
+      {data && !error && assignments.length === 0 && (
+        <div className="empty-state">
+          <Icon name="clipboard" size={26} />
+          <p className="management-empty">You do not have any published performance cycle assignments.</p>
+        </div>
       )}
-      {data && !error && data.length > 0 && (
-        <div className="self-assessment-list">
-          {data.map((assignment) => {
+      {data && !error && assignments.length > 0 && (
+        <>
+          <div className="self-assessment-list">
+            {visibleItems.map((assignment) => {
             const pending = assignment.assignmentStatus === 'SELF_ASSESSMENT_PENDING'
             return (
               <article className="self-assessment-assignment" key={assignment.assignmentId}>
@@ -53,8 +69,17 @@ export default function EmployeeSelfAssessmentListPage() {
                 </Link>
               </article>
             )
-          })}
-        </div>
+            })}
+          </div>
+          <Pagination
+            page={page}
+            pageCount={pageCount}
+            total={total}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            itemLabel="cycles"
+          />
+        </>
       )}
     </section>
   )

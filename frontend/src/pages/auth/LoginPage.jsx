@@ -143,7 +143,10 @@ export default function LoginPage() {
   return (
     <main className="auth-page">
       <section className="auth-card" aria-labelledby="login-title">
-        <div className="brand-mark" aria-hidden="true">E</div>
+        <div className="auth-brand">
+          <div className="brand-mark" aria-hidden="true">E</div>
+          <span className="auth-brand-name">Evalora</span>
+        </div>
         <p className="eyebrow">PERFORMANCE, WITH PURPOSE</p>
         <h1 id="login-title">Welcome to Evalora</h1>
         <p className="intro">Sign in with your Evalora account to continue.</p>
@@ -201,9 +204,13 @@ export default function LoginPage() {
           </button>
         </form>
 
-        <p className="auth-links">
+        <div className="auth-links auth-links-column">
           <Link to="/forgot-password">Forgot Password?</Link>
-        </p>
+          <span className="auth-links-divider" aria-hidden="true" />
+          <p className="auth-register-prompt">
+            New to Evalora? <Link to="/hr/register">Register as HR</Link>
+          </p>
+        </div>
         {lockedOut && (
           <p className="field-hint">
             The block is enforced by the server and ends automatically after five

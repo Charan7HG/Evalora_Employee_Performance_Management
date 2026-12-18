@@ -253,12 +253,45 @@ export default function StaffFormPage({
             </label>
             <label>
               Department
-              <input name="department" value={form.department} onChange={updateField} maxLength={100} />
+              <input
+                name="department"
+                value={form.department}
+                onChange={updateField}
+                maxLength={100}
+                list="department-options"
+                placeholder="e.g. Engineering"
+              />
             </label>
             <label>
               Designation
-              <input name="designation" value={form.designation} onChange={updateField} maxLength={100} />
+              <input
+                name="designation"
+                value={form.designation}
+                onChange={updateField}
+                maxLength={100}
+                list="designation-options"
+                placeholder="e.g. Software Engineer"
+              />
             </label>
+            <datalist id="department-options">
+              <option value="Engineering" />
+              <option value="Product" />
+              <option value="Design" />
+              <option value="Sales" />
+              <option value="Marketing" />
+              <option value="Human Resources" />
+              <option value="Finance" />
+              <option value="Operations" />
+            </datalist>
+            <datalist id="designation-options">
+              <option value="Software Engineer" />
+              <option value="Senior Software Engineer" />
+              <option value="Engineering Manager" />
+              <option value="Product Manager" />
+              <option value="Designer" />
+              <option value="HR Manager" />
+              <option value="Analyst" />
+            </datalist>
             <label>
               Joining date
               <input name="joiningDate" type="date" value={form.joiningDate} onChange={updateField} />

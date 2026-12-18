@@ -1,9 +1,12 @@
 import { useCallback } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { getHrAssessmentStatus, getManagerAssessmentStatusList } from '../../api/assessmentStatusApi.js'
+import Icon from '../../components/Icon.jsx'
 import ManagementRequestState from '../../components/ManagementRequestState.jsx'
+import Pagination from '../../components/Pagination.jsx'
 import { useApiResource } from '../../hooks/useApiResource.js'
 import { useAuth } from '../../context/useAuth.js'
+import usePagination from '../../hooks/usePagination.js'
 
 const statusLabels = {
   'self-assessment-pending': ['SELF_ASSESSMENT_PENDING', 'Awaiting self-assessment'],
@@ -27,6 +30,15 @@ export default function AssessmentStatusListPage() {
       : getManagerAssessmentStatusList(status)
   }, [status, user.role])
   const { data, error, isLoading, retry } = useApiResource(loader, `assessment-status:${user.role}:${slug}`)
+  const assignments = Array.isArray(data) ? data : []
+  const {
+    page,
+    setPage,
+    pageCount,
+    visibleItems,
+    total,
+    pageSize,
+  } = usePagination(assignments, { pageSize: 10, resetKey: `${user.role}|${slug}` })
 
   return (
     <section aria-labelledby="assessment-status-title">
@@ -34,10 +46,16 @@ export default function AssessmentStatusListPage() {
       <h1 id="assessment-status-title">{title || 'Assessment status'}</h1>
       <p className="dashboard-intro">Employees, cycle details, and current assessment status.</p>
       <ManagementRequestState error={error} isLoading={isLoading} onRetry={retry} />
-      {data && !error && data.length === 0 && <p className="management-empty">No assessments match this status.</p>}
-      {data && !error && data.length > 0 && (
-        <div className="hr-assessment-list">
-          {data.map((item) => (
+      {data && !error && assignments.length === 0 && (
+        <div className="empty-state">
+          <Icon name="inbox" size={26} />
+          <p className="management-empty">No assessments match this status.</p>
+        </div>
+      )}
+      {data && !error && assignments.length > 0 && (
+        <>
+          <div className="hr-assessment-list">
+            {visibleItems.map((item) => (
             <article className="hr-assessment-assignment" key={item.assignmentId}>
               <div>
                 <p className="dashboard-eyebrow">Employee</p>
@@ -62,8 +80,17 @@ export default function AssessmentStatusListPage() {
                 <Link className="primary-link manager-assessment-action" to="/hr/results/browse">View cycle results</Link>
               )}
             </article>
-          ))}
-        </div>
+            ))}
+          </div>
+          <Pagination
+            page={page}
+            pageCount={pageCount}
+            total={total}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            itemLabel="assessments"
+          />
+        </>
       )}
     </section>
   )

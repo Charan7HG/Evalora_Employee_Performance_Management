@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { getApiErrorMessage } from '../../api/axiosInstance.js'
 import { getHrResultQueue, publishHrCycleResults } from '../../api/resultApi.js'
+import Icon from '../../components/Icon.jsx'
 import ManagementRequestState from '../../components/ManagementRequestState.jsx'
 import { useApiResource } from '../../hooks/useApiResource.js'
 import { useConfirmation } from '../../hooks/useConfirmation.jsx'
@@ -101,7 +102,10 @@ export default function HrResultListPage() {
         <p className="management-message management-success" role="status">{successMessage}</p>
       )}
       {data && !error && data.length === 0 && (
-        <p className="management-empty">There are no performance results awaiting publication.</p>
+        <div className="empty-state">
+          <Icon name="inbox" size={26} />
+          <p className="management-empty">There are no performance results awaiting publication.</p>
+        </div>
       )}
       {groups.length > 0 && (
         <div className="result-cycle-groups">

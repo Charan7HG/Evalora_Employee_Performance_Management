@@ -242,7 +242,7 @@ export default function StaffDetailPage({
             })}
           </dl>
           {resource === 'employees' && typeof assignStaffManager === 'function' && (
-            <section aria-labelledby="employee-manager-title">
+            <section className="staff-section" aria-labelledby="employee-manager-title">
               <div className="cycle-section-heading">
                 <div>
                   <h2 id="employee-manager-title">Reporting manager</h2>
@@ -262,7 +262,7 @@ export default function StaffDetailPage({
                   </button>
                 )}
               </div>
-              <dl className="staff-details">
+              <dl className="staff-details staff-details-inline">
                 <div>
                   <dt>Current reporting manager</dt>
                   <dd>{staff.managerName || 'No manager assigned'}</dd>

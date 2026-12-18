@@ -1,9 +1,12 @@
 import { useCallback, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { getApiErrorMessage } from '../../api/axiosInstance.js'
+import Icon from '../../components/Icon.jsx'
 import ManagementRequestState from '../../components/ManagementRequestState.jsx'
+import Pagination from '../../components/Pagination.jsx'
 import { useApiResource } from '../../hooks/useApiResource.js'
 import { useConfirmation } from '../../hooks/useConfirmation.jsx'
+import usePagination from '../../hooks/usePagination.js'
 
 export default function StaffListPage({
   resource,
@@ -36,6 +39,14 @@ export default function StaffListPage({
       .filter(Boolean)
       .some((value) => value.toLocaleLowerCase().includes(searchTerm))
   ))
+  const {
+    page,
+    setPage,
+    pageCount,
+    visibleItems,
+    total,
+    pageSize,
+  } = usePagination(visibleEntries, { pageSize: 10, resetKey: `${status}|${search}|${attempt}` })
 
   function changeStatus(staff) {
     const activating = staff.status === 'INACTIVE'
@@ -79,16 +90,21 @@ export default function StaffListPage({
           <p className="dashboard-eyebrow">HR workspace</p>
           <h1 id="staff-list-title">{title}</h1>
         </div>
-        <Link className="primary-link" to={`${basePath}/new`}>Add {resource === 'employees' ? 'employee' : 'manager'}</Link>
+        <Link className="primary-link" to={`${basePath}/new`}>
+          <Icon name="plus" size={16} />
+          Add {resource === 'employees' ? 'employee' : 'manager'}
+        </Link>
       </div>
       <div className="staff-list-controls">
-        <label>
-          Search
+        <label className="search-control">
+          <span className="sr-only">Search</span>
+          <Icon name="search" size={16} className="search-control-icon" />
           <input
             type="search"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Search name, code, email…"
+            aria-label="Search"
           />
         </label>
         <label>
@@ -103,24 +119,32 @@ export default function StaffListPage({
       <ManagementRequestState error={error} isLoading={isLoading} onRetry={retryList} />
       {!isLoading && !error && (
         visibleEntries.length === 0
-          ? <p className="management-empty">{entries.length === 0 ? `No ${status.toLowerCase()} ${resource} found.` : 'No matching records found.'}</p>
+          ? (
+            <div className="empty-state">
+              <Icon name="users" size={26} />
+              <p className="management-empty">
+                {entries.length === 0 ? `No ${status.toLowerCase()} ${resource} found.` : 'No matching records found.'}
+              </p>
+            </div>
+          )
           : (
-            <div className="staff-table-wrap">
-              <table className="staff-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Employee code</th>
-                    <th scope="col">Full name</th>
-                    <th scope="col">Email</th>
-                    <th scope="col">Department</th>
-                    <th scope="col">Designation</th>
-                    {resource === 'employees' && <th scope="col">Manager</th>}
-                    <th scope="col">Status</th>
-                    <th scope="col">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {visibleEntries.map((staff) => (
+            <>
+              <div className="staff-table-wrap">
+                <table className="staff-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Employee code</th>
+                      <th scope="col">Full name</th>
+                      <th scope="col">Email</th>
+                      <th scope="col">Department</th>
+                      <th scope="col">Designation</th>
+                      {resource === 'employees' && <th scope="col">Manager</th>}
+                      <th scope="col">Status</th>
+                      <th scope="col">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {visibleItems.map((staff) => (
                     <tr key={staff.id}>
                       <td>{staff.employeeCode}</td>
                       <td>{staff.fullName}</td>
@@ -146,9 +170,18 @@ export default function StaffListPage({
                       </td>
                     </tr>
                   ))}
-                </tbody>
-              </table>
-            </div>
+                  </tbody>
+                </table>
+              </div>
+              <Pagination
+                page={page}
+                pageCount={pageCount}
+                total={total}
+                pageSize={pageSize}
+                onPageChange={setPage}
+                itemLabel={resource}
+              />
+            </>
           )
       )}
     </section>

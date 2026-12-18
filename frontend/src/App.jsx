@@ -10,7 +10,10 @@ import AccessDeniedPage from './pages/AccessDeniedPage.jsx'
 import ChangePasswordPage from './pages/auth/ChangePasswordPage.jsx'
 import ActivateAccountPage from './pages/auth/ActivateAccountPage.jsx'
 import ForgotPasswordPage from './pages/auth/ForgotPasswordPage.jsx'
+import HrRegisterPage from './pages/auth/HrRegisterPage.jsx'
+import HrVerifyEmailPage from './pages/auth/HrVerifyEmailPage.jsx'
 import ResetPasswordPage from './pages/auth/ResetPasswordPage.jsx'
+import HrAccessRequestsPage from './pages/hr-access/HrAccessRequestsPage.jsx'
 import HrResultBrowsePage from './pages/results/HrResultBrowsePage.jsx'
 import EmployeeDashboardPage from './pages/dashboard/EmployeeDashboardPage.jsx'
 import HrDashboardPage from './pages/dashboard/HrDashboardPage.jsx'
@@ -119,6 +122,15 @@ export function AppRoutes() {
         }
       />
       <Route
+        path="/hr/register"
+        element={
+          <GuestRoute>
+            <HrRegisterPage />
+          </GuestRoute>
+        }
+      />
+      <Route path="/hr/register/verify" element={<HrVerifyEmailPage />} />
+      <Route
         path="/change-password"
         element={
           <RequireAuth>
@@ -131,6 +143,10 @@ export function AppRoutes() {
       <Route
         path="/hr/dashboard"
         element={<RoleDashboardRoute role="HR"><HrDashboardPage /></RoleDashboardRoute>}
+      />
+      <Route
+        path="/hr/access-requests"
+        element={<RoleDashboardRoute role="HR"><HrAccessRequestsPage /></RoleDashboardRoute>}
       />
       <Route
         path="/hr/assessments"

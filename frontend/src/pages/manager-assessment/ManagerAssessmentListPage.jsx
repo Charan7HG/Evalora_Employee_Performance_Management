@@ -1,8 +1,11 @@
 import { useCallback } from 'react'
 import { Link } from 'react-router-dom'
 import { getManagerAssessmentQueue } from '../../api/managerAssessmentApi.js'
+import Icon from '../../components/Icon.jsx'
 import ManagementRequestState from '../../components/ManagementRequestState.jsx'
+import Pagination from '../../components/Pagination.jsx'
 import { useApiResource } from '../../hooks/useApiResource.js'
+import usePagination from '../../hooks/usePagination.js'
 
 function formatStatus(value) {
   return (value || 'UNKNOWN').replaceAll('_', ' ')
@@ -11,6 +14,15 @@ function formatStatus(value) {
 export default function ManagerAssessmentListPage() {
   const loader = useCallback(() => getManagerAssessmentQueue(), [])
   const { data, error, isLoading, retry } = useApiResource(loader, 'manager-assessment-queue')
+  const assignments = Array.isArray(data) ? data : []
+  const {
+    page,
+    setPage,
+    pageCount,
+    visibleItems,
+    total,
+    pageSize,
+  } = usePagination(assignments, { pageSize: 10 })
 
   return (
     <section aria-labelledby="manager-assessment-list-title">
@@ -20,12 +32,16 @@ export default function ManagerAssessmentListPage() {
         Review employee self-assessments assigned to you for this performance cycle.
       </p>
       <ManagementRequestState error={error} isLoading={isLoading} onRetry={retry} />
-      {data && !error && data.length === 0 && (
-        <p className="management-empty">There are no employee assessments awaiting your review.</p>
+      {data && !error && assignments.length === 0 && (
+        <div className="empty-state">
+          <Icon name="clipboardCheck" size={26} />
+          <p className="management-empty">There are no employee assessments awaiting your review.</p>
+        </div>
       )}
-      {data && !error && data.length > 0 && (
-        <div className="manager-assessment-list">
-          {data.map((assignment) => (
+      {data && !error && assignments.length > 0 && (
+        <>
+          <div className="manager-assessment-list">
+            {visibleItems.map((assignment) => (
             <article className="manager-assessment-assignment" key={assignment.assignmentId}>
               <div>
                 <p className="dashboard-eyebrow">Employee</p>
@@ -49,8 +65,17 @@ export default function ManagerAssessmentListPage() {
                 Review assessment
               </Link>
             </article>
-          ))}
-        </div>
+            ))}
+          </div>
+          <Pagination
+            page={page}
+            pageCount={pageCount}
+            total={total}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            itemLabel="assessments"
+          />
+        </>
       )}
     </section>
   )

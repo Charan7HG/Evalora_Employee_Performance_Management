@@ -6,9 +6,12 @@ import {
   reactivateKpi,
 } from '../../api/kpiApi.js'
 import { getApiErrorMessage } from '../../api/axiosInstance.js'
+import Icon from '../../components/Icon.jsx'
 import ManagementRequestState from '../../components/ManagementRequestState.jsx'
+import Pagination from '../../components/Pagination.jsx'
 import { useApiResource } from '../../hooks/useApiResource.js'
 import { useConfirmation } from '../../hooks/useConfirmation.jsx'
+import usePagination from '../../hooks/usePagination.js'
 
 const ACTIVE_FILTERS = {
   all: undefined,
@@ -38,6 +41,14 @@ export default function KpiListPage() {
       .filter(Boolean)
       .some((value) => value.toLocaleLowerCase().includes(searchTerm))
   ))
+  const {
+    page,
+    setPage,
+    pageCount,
+    visibleItems,
+    total,
+    pageSize,
+  } = usePagination(visibleKpis, { pageSize: 10, resetKey: `${filter}|${search}|${attempt}` })
 
   function changeStatus(kpi) {
     const activating = !kpi.active
@@ -77,17 +88,22 @@ export default function KpiListPage() {
           <p className="dashboard-eyebrow">HR workspace</p>
           <h1 id="kpi-list-title">KPI management</h1>
         </div>
-        <Link className="primary-link" to="/hr/kpis/new">Create KPI</Link>
+        <Link className="primary-link" to="/hr/kpis/new">
+          <Icon name="plus" size={16} />
+          Create KPI
+        </Link>
       </div>
 
       <div className="kpi-list-controls">
-        <label>
-          Search KPIs
+        <label className="search-control">
+          <span className="sr-only">Search KPIs</span>
+          <Icon name="search" size={16} className="search-control-icon" />
           <input
             type="search"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Search by name or category"
+            aria-label="Search KPIs"
           />
         </label>
         <label>
@@ -118,26 +134,30 @@ export default function KpiListPage() {
       {!isLoading && !error && (
         visibleKpis.length === 0
           ? (
-            <p className="management-empty">
-              {kpis.length === 0 ? 'No KPIs match this status filter.' : 'No KPIs match your search.'}
-            </p>
+            <div className="empty-state">
+              <Icon name="target" size={26} />
+              <p className="management-empty">
+                {kpis.length === 0 ? 'No KPIs match this status filter.' : 'No KPIs match your search.'}
+              </p>
+            </div>
           )
           : (
-            <div className="staff-table-wrap">
-              <table className="staff-table kpi-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Name</th>
-                    <th scope="col">Category</th>
-                    <th scope="col">Assessment</th>
-                    <th scope="col">Description</th>
-                    <th scope="col">Default weightage</th>
-                    <th scope="col">Status</th>
-                    <th scope="col">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {visibleKpis.map((kpi) => (
+            <>
+              <div className="staff-table-wrap">
+                <table className="staff-table kpi-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Name</th>
+                      <th scope="col">Category</th>
+                      <th scope="col">Assessment</th>
+                      <th scope="col">Description</th>
+                      <th scope="col">Default weightage</th>
+                      <th scope="col">Status</th>
+                      <th scope="col">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {visibleItems.map((kpi) => (
                     <tr key={kpi.id}>
                       <td>{kpi.name}</td>
                       <td>{kpi.category || '—'}</td>
@@ -165,10 +185,19 @@ export default function KpiListPage() {
                         </div>
                       </td>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <Pagination
+                page={page}
+                pageCount={pageCount}
+                total={total}
+                pageSize={pageSize}
+                onPageChange={setPage}
+                itemLabel="KPIs"
+              />
+            </>
           )
       )}
     </section>

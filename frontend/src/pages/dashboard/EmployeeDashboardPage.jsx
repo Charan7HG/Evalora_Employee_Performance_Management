@@ -1,21 +1,33 @@
 import { getEmployeeDashboard } from '../../api/dashboardApi.js'
 import DashboardGreeting from '../../components/DashboardGreeting.jsx'
 import DashboardRequestState from '../../components/DashboardRequestState.jsx'
+import Icon from '../../components/Icon.jsx'
 import { useDashboardData } from '../../hooks/useDashboardData.js'
+
+function CardHeading({ icon, tone = 'indigo', children }) {
+  return (
+    <h2 className="detail-card-heading">
+      <span className={`detail-card-icon tone-${tone}`} aria-hidden="true">
+        <Icon name={icon} size={18} />
+      </span>
+      <span>{children}</span>
+    </h2>
+  )
+}
 
 function CurrentCycle({ cycle }) {
   if (!cycle) {
     return (
       <article className="detail-card">
-        <h2>Current performance cycle</h2>
-        <p>No current cycle or assessment is assigned.</p>
+        <CardHeading icon="calendar" tone="violet">Current performance cycle</CardHeading>
+        <p className="detail-card-empty">No current cycle or assessment is assigned.</p>
       </article>
     )
   }
 
   return (
     <article className="detail-card">
-      <h2>Current performance cycle</h2>
+      <CardHeading icon="calendar" tone="violet">Current performance cycle</CardHeading>
       <dl className="cycle-details">
         <div><dt>Cycle</dt><dd>{cycle.cycleName}</dd></div>
         <div><dt>Cycle status</dt><dd>{cycle.cycleStatus}</dd></div>
@@ -30,15 +42,15 @@ function ReportingManager({ manager }) {
   if (!manager || !manager.managerName) {
     return (
       <article className="detail-card">
-        <h2>Reporting Manager</h2>
-        <p>No reporting manager is currently assigned to you.</p>
+        <CardHeading icon="userCheck" tone="sky">Reporting Manager</CardHeading>
+        <p className="detail-card-empty">No reporting manager is currently assigned to you.</p>
       </article>
     )
   }
 
   return (
     <article className="detail-card">
-      <h2>Reporting Manager</h2>
+      <CardHeading icon="userCheck" tone="sky">Reporting Manager</CardHeading>
       <dl className="cycle-details">
         <div><dt>Name</dt><dd>{manager.managerName}</dd></div>
         {manager.employeeCode && (
@@ -53,15 +65,15 @@ function LatestPublishedResult({ result }) {
   if (!result) {
     return (
       <article className="detail-card">
-        <h2>Latest published result</h2>
-        <p>No published result is available yet.</p>
+        <CardHeading icon="award" tone="emerald">Latest published result</CardHeading>
+        <p className="detail-card-empty">No published result is available yet.</p>
       </article>
     )
   }
 
   return (
     <article className="detail-card">
-      <h2>Latest published result</h2>
+      <CardHeading icon="award" tone="emerald">Latest published result</CardHeading>
       <dl className="cycle-details">
         <div><dt>Cycle</dt><dd>{result.cycle?.cycleName || 'Cycle information unavailable'}</dd></div>
         <div><dt>Score</dt><dd>{result.score ?? 'Score unavailable'}</dd></div>

@@ -1,8 +1,11 @@
 import { useCallback } from 'react'
 import { Link } from 'react-router-dom'
 import { getHrAssessmentQueue } from '../../api/hrAssessmentApi.js'
+import Icon from '../../components/Icon.jsx'
 import ManagementRequestState from '../../components/ManagementRequestState.jsx'
+import Pagination from '../../components/Pagination.jsx'
 import { useApiResource } from '../../hooks/useApiResource.js'
+import usePagination from '../../hooks/usePagination.js'
 
 function formatStatus(value) {
   return (value || 'UNKNOWN').replaceAll('_', ' ')
@@ -14,6 +17,15 @@ export default function HrAssessmentListPage() {
   const errorState = error?.status === 404
     ? { ...error, message: 'The HR review queue is not available.' }
     : error
+  const assignments = Array.isArray(data) ? data : []
+  const {
+    page,
+    setPage,
+    pageCount,
+    visibleItems,
+    total,
+    pageSize,
+  } = usePagination(assignments, { pageSize: 10 })
 
   return (
     <section aria-labelledby="hr-assessment-list-title">
@@ -23,12 +35,16 @@ export default function HrAssessmentListPage() {
         Review completed manager assessments and finalize eligible assignments.
       </p>
       <ManagementRequestState error={errorState} isLoading={isLoading} onRetry={retry} />
-      {data && !error && data.length === 0 && (
-        <p className="management-empty">There are no employee assessments awaiting HR review.</p>
+      {data && !error && assignments.length === 0 && (
+        <div className="empty-state">
+          <Icon name="clipboardCheck" size={26} />
+          <p className="management-empty">There are no employee assessments awaiting HR review.</p>
+        </div>
       )}
-      {data && !error && data.length > 0 && (
-        <div className="hr-assessment-list">
-          {data.map((assignment) => (
+      {data && !error && assignments.length > 0 && (
+        <>
+          <div className="hr-assessment-list">
+            {visibleItems.map((assignment) => (
             <article className="hr-assessment-assignment" key={assignment.assignmentId}>
               <div>
                 <p className="dashboard-eyebrow">Employee</p>
@@ -59,8 +75,17 @@ export default function HrAssessmentListPage() {
                 </Link>
               )}
             </article>
-          ))}
-        </div>
+            ))}
+          </div>
+          <Pagination
+            page={page}
+            pageCount={pageCount}
+            total={total}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            itemLabel="assessments"
+          />
+        </>
       )}
     </section>
   )

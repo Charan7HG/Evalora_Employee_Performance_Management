@@ -15,7 +15,7 @@ PostgreSQL stores all data, and Flyway owns the schema so application code never
 
 | Role | Capabilities |
 |---|---|
-| **HR** | Manage employees and managers (including reporting lines), maintain the KPI catalogue, create and configure performance cycles, assign KPIs and employees, monitor workflow status, perform HR assessment, and publish results |
+| **HR** | Review HR access requests, manage employees and managers (including reporting lines), maintain the KPI catalogue, create and configure performance cycles, assign KPIs and employees, monitor workflow status, perform HR assessment, and publish results |
 | **MANAGER** | View direct reports and team dashboards, review employee self-assessments, submit manager ratings and comments, and view results for their team |
 | **EMPLOYEE** | View the current performance cycle, complete and submit self-assessments with KPI ratings and comments, and view published results |
 
@@ -23,6 +23,7 @@ PostgreSQL stores all data, and Flyway owns the schema so application code never
 
 - Stateless JWT authentication with database-backed role and account-status checks.
 - HR staff management: create, update, deactivate, and reactivate employees and managers, with append-only reporting-line history. **New accounts are created pending activation; HR receives an activation email.**
+- **HR self-service registration**: public `/hr/register` page collects full name, work email, organization, and password; the backend sends an expiring single-use email verification link. Registration and email verification never grant HR privileges: an existing HR administrator must explicitly approve or reject the request from **HR Access Requests** (`/hr/access-requests`). Approved requests create an enabled HR account and employee profile with a BCrypt password hash; duplicate emails are rejected. The production/dev HR bootstrap remains available as a recovery path when no HR account exists.
 - **Employee/manager email onboarding**: HR submits details → account created with `enabled=false` → activation email sent → user sets own password via single-use link → account becomes enabled.
 - KPI catalogue with KPI types and assignment to performance cycles.
 - Performance cycle lifecycle: draft, publish, in progress, completed, and results published.
@@ -30,9 +31,9 @@ PostgreSQL stores all data, and Flyway owns the schema so application code never
 - Role-specific dashboards with workflow counters and current-cycle information.
 - Published results with frozen KPI snapshots and persisted scores.
 - Swagger / OpenAPI documentation for the REST API.
-- Versioned PostgreSQL schema migrations (Flyway `V1`-`V7`).
+- Versioned PostgreSQL schema migrations (Flyway `V1`-`V8`).
 - Configurable CORS allow-list, environment-driven configuration, and separate local/production Spring profiles.
-- Forgot password with a 6-digit OTP delivered by the configured email provider (Gmail SMTP in production, Brevo when the `gmail` profile is off). Same generic response for unknown, disabled, and existing accounts.
+- Forgot password with a 6-digit OTP delivered by the configured email provider (JavaMailSender SMTP with authentication and STARTTLS when the `gmail` profile is active, or the legacy Brevo HTTP API when it is off). Same generic response for unknown, disabled, and existing accounts. HTML email templates cover activation, HR email verification, HR approval/rejection, and password reset; delivery failures are reported safely and secrets/OTPs are never logged.
 - Password reset after OTP verification.
 - Change password for authenticated accounts.
 - JWT session invalidation after password change or reset (token versioning).
@@ -106,7 +107,7 @@ PMS/
 │   ├── .env.example
 │   └── src/                      Pages, components, API clients, tests
 ├── database/
-│   └── migrations/               Flyway V1–V7 SQL (canonical schema)
+│   └── migrations/               Flyway V1–V8 SQL (canonical schema)
 ├── docs/                         Setup, API, security, database, scoring and deployment docs
 ├── .env.example                  Local environment template (placeholders only)
 ├── .gitignore
@@ -186,13 +187,15 @@ The backend loads the repository-root `.env` through
 | `MIGRATIONS_LOCATION` | No | Full Flyway location override, e.g. `classpath:db/migration` |
 | `PORT` | No | HTTP port; defaults to `8080` |
 | `EVALORA_EMAIL_ENABLED` | No | Set to `true` to enable the configured email provider. Default: `false`. |
-| `EVALORA_SMTP_HOST` | Gmail profile | Gmail SMTP host; defaults to `smtp.gmail.com`. |
-| `EVALORA_SMTP_PORT` | Gmail profile | Gmail SMTP port; defaults to `587` (STARTTLS). |
-| `EVALORA_SMTP_USERNAME` | Gmail profile | Gmail account that sends notifications. |
-| `EVALORA_SMTP_PASSWORD` | Gmail profile | Google App Password for that account. Never the account password. |
-| `BREVO_API_KEY` | Only for `prod` without `gmail` | Brevo API key. Kept for deployments that remove the `gmail` profile. |
-| `EVALORA_MAIL_FROM_ADDRESS` | Yes (when email enabled) | Sender email address. For Gmail it must match the authenticated account. |
+| `EVALORA_SMTP_HOST` | Gmail / `gmail` profile | SMTP host; defaults to `smtp.gmail.com`. Production with Brevo SMTP uses `smtp-relay.brevo.com`. Alias: `SMTP_HOST`. |
+| `EVALORA_SMTP_PORT` | Gmail / `gmail` profile | SMTP port; defaults to `587` (STARTTLS). Alias: `SMTP_PORT`. |
+| `EVALORA_SMTP_USERNAME` | Gmail / `gmail` profile | SMTP login that sends notifications. Alias: `SMTP_USERNAME`. |
+| `EVALORA_SMTP_PASSWORD` | Gmail / `gmail` profile | Gmail App Password or Brevo SMTP key. Never the account password. Alias: `SMTP_PASSWORD`. |
+| `BREVO_API_KEY` | Only for `prod` without `gmail` | Legacy Brevo HTTP API key. Kept for deployments that remove the `gmail` profile. |
+| `EVALORA_MAIL_FROM_ADDRESS` | Yes (when email enabled) | Sender email address. For Gmail it must match the authenticated account; for Brevo it must be a verified sender. Aliases: `MAIL_FROM_ADDRESS`, `SMTP_FROM`. |
 | `EVALORA_MAIL_FROM_NAME` | No | Sender display name; defaults to `Evalora`. |
+| `EVALORA_PRODUCTION_HR_EMAIL` | Prod only | Optional recovery bootstrap HR email; only creates the first HR account when none exists. |
+| `EVALORA_PRODUCTION_HR_PASSWORD` | Prod only | Password for the production bootstrap HR account; BCrypt-hashed and never logged. Remove after first account creation. |
 | `EVALORA_OTP_PEPPER` | Yes outside `dev` | Secret pepper for HMAC-SHA256 OTP hashing. The backend refuses to start when it is empty in any non-`dev` profile. Under `dev` it may be omitted; a random per-process pepper is used instead, so OTPs do not survive a restart. |
 | `EVALORA_OTP_MAX_ATTEMPTS` | No | Maximum OTP requests per email per 15-minute window; defaults to `5`. |
 | `EVALORA_OTP_RESEND_COOLDOWN` | No | Resend cooldown in seconds; defaults to `60`. |
@@ -364,13 +367,20 @@ Evalora is environment-driven and has no committed production secrets. A deploym
 | `MIGRATIONS_LOCATION` | `classpath:db/migration`, or an absolute `filesystem:` path |
 | `PORT` | Supplied by the hosting platform when required; defaults to `8080` |
 | `VITE_API_BASE_URL` | Frontend build-time API root |
+| `EVALORA_EMAIL_ENABLED` | `true` when transactional email should be delivered |
+| `EVALORA_SMTP_HOST`, `EVALORA_SMTP_PORT`, `EVALORA_SMTP_USERNAME`, `EVALORA_SMTP_PASSWORD` | SMTP relay credentials (Brevo: `smtp-relay.brevo.com`, port `587`, STARTTLS) |
+| `EVALORA_MAIL_FROM_ADDRESS`, `EVALORA_MAIL_FROM_NAME` | Verified sender identity for activation, HR registration, and reset emails |
 
 The jar packages the migrations, so the default container setup can use `classpath:db/migration`. Startup fails clearly
 if a configured Flyway location is missing.
 
-See [`docs/DEPLOYMENT_CONFIGURATION.md`](docs/DEPLOYMENT_CONFIGURATION.md) for the complete contract and the requirements
-for Docker, Jenkins/CI, and Render. The repository now includes the backend and frontend Dockerfiles, the Compose stack,
-and a root `Jenkinsfile`; no Render manifest is checked in.
+The repository includes the backend and frontend Dockerfiles, the Compose stack, a root `Jenkinsfile`, and deployment
+manifests for the Evalora 2.0 stack: `render.yaml` (Spring Boot Docker Web Service) and `frontend/vercel.json`
+(Vite static SPA with route rewrites). The Spring Boot backend must run as a Render Web Service, not as a Vercel
+serverless function.
+
+- [`docs/DEPLOYMENT_VERCEL_RENDER_NEON.md`](docs/DEPLOYMENT_VERCEL_RENDER_NEON.md): step-by-step Vercel + Render + Neon + Brevo SMTP deployment.
+- [`docs/DEPLOYMENT_CONFIGURATION.md`](docs/DEPLOYMENT_CONFIGURATION.md): environment variable contract and Docker/Jenkins/Render requirements.
 
 ---
 
@@ -386,7 +396,7 @@ and a root `Jenkinsfile`; no Render manifest is checked in.
 - Dev-only features (`BootstrapHrSeeder` and the direct reset endpoint) exist only under the `dev` profile. Production
   must set a non-`dev` profile.
 - Roles and account status are always read from the database at request time; the JWT `role` claim is informational only.
-- Passwords are hashed with BCrypt strength 12. Reset tokens are stored as SHA-256 hashes.
+- Passwords are hashed with BCrypt strength 12. Reset tokens are stored as SHA-256 hashes. HR registration verification tokens are random, single-use, stored hashed, and expire quickly; HR access is granted only by explicit approval from an existing HR administrator.
 - Before the first commit, verify with `git status --ignored` that `.env` and build output are not staged, and never use
   `git add -f` on secret or generated files.
 
@@ -399,6 +409,7 @@ and a root `Jenkinsfile`; no Render manifest is checked in.
 | [`docs/SETUP_GUIDE.md`](docs/SETUP_GUIDE.md) | Detailed local setup, migrations, profiles, troubleshooting, and workflow walkthroughs |
 | [`docs/API_DOCUMENTATION.md`](docs/API_DOCUMENTATION.md) | Endpoint reference |
 | [`docs/DEPLOYMENT_CONFIGURATION.md`](docs/DEPLOYMENT_CONFIGURATION.md) | Environment variables and Docker/Jenkins/Render requirements |
+| [`docs/DEPLOYMENT_VERCEL_RENDER_NEON.md`](docs/DEPLOYMENT_VERCEL_RENDER_NEON.md) | Vercel frontend, Render backend, new Neon PostgreSQL, and Brevo SMTP deployment guide |
 | [`docs/DATABASE_DESIGN.md`](docs/DATABASE_DESIGN.md) | Schema and data model |
 | [`docs/ER_DIAGRAM.md`](docs/ER_DIAGRAM.md) | Entity-relationship diagram |
 | [`docs/SECURITY_DESIGN.md`](docs/SECURITY_DESIGN.md) | Authentication and authorization design |

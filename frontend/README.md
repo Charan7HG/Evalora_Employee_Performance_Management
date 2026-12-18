@@ -38,11 +38,10 @@ Sign-in requires a real backend account; no demo credentials are provided.
 ## Authentication
 
 The frontend calls `POST /auth/login`, `GET /auth/me`, and
-`POST /auth/logout` through one Axios client. `src/api/authApi.js` also exposes
-`PUT /auth/change-password`, but no user-facing page currently calls it; the
-frontend has no change-password screen. The role and identity come from backend
-responses; the frontend does not choose a role or treat a hidden link as
-authorization.
+`POST /auth/logout` through one Axios client. `src/api/authApi.js` exposes
+`PUT /auth/change-password`, used by the authenticated `/change-password`
+screen. The role and identity come from backend responses; the frontend does
+not choose a role or treat a hidden link as authorization.
 
 The JWT is kept in `localStorage` under the single key
 `evalora.auth.token`, and is sent as `Authorization: Bearer <token>`. This
@@ -56,9 +55,14 @@ protect tokens from cross-site scripting. Use only in this local-development
 foundation; production token-storage policy requires a separate security
 decision.
 
-The current-user DTO contains only `id`, `email`, and `role`; it does not
-contain a full name. The navigation displays the backend-provided email and
-role rather than inventing a name field.
+The current-user response provides `id`, `email`, `role`, and optional
+`fullName`. The sidebar footer shows the backend-provided full name (when
+present) and role, while the header shows the email and role; no name is
+invented when the profile name is blank.
+
+The HR registration, email verification, and HR access request pages use
+`src/api/hrRegistrationApi.js` (separate from `authApi.js`) so their contracts
+can be tested independently.
 
 ## Dashboards and navigation
 
@@ -72,11 +76,17 @@ After authentication, the backend-provided role determines the destination:
 
 The root route redirects to the matching role dashboard. Protected routes
 check the authenticated user's backend-provided role; a forbidden role sees an
-access-denied page. HR navigation includes Dashboard, Employees, Managers,
-KPIs, Performance Cycles, HR Assessments, and Results. MANAGER navigation
-includes Dashboard, Assessments, and Results; EMPLOYEE navigation includes
-Dashboard, Self-assessments, and Results. The backend remains the authorization
-boundary.
+access-denied page. HR navigation includes Dashboard, HR access requests,
+Employees, Managers, KPIs, Performance Cycles, HR Assessments, Results
+awaiting publication, Results by cycle, and Change password. MANAGER navigation
+includes Dashboard, Assessments, Results, and Change password; EMPLOYEE
+navigation includes Dashboard, Self-assessments, Results, and Change password.
+The backend remains the authorization boundary.
+
+On viewports up to 960px the sidebar becomes an off-canvas drawer toggled from
+the header, with an overlay, Escape-to-close, and automatic closing when the
+route changes. Design tokens, form/table/modal/toast styles, and responsive
+breakpoints live in `src/index.css` and `src/App.css`.
 
 The HR dashboard displays employee and manager totals, cycle totals, pending
 self/manager/HR assessment counts, completed assessments and published
@@ -201,7 +211,8 @@ remain unchanged. The KPI pages use the shared Axios client through
 | `deactivateKpi(id)` / `reactivateKpi(id)` | `PATCH /api/hr/kpis/{id}/deactivate` / `.../reactivate` |
 
 The list supports All, Active, and Inactive backend filters plus browser-side
-search by name or category. It does not paginate. Forms send only `name`,
+search by name or category, and paginates the filtered list (10 per page;
+pagination controls appear only when needed). Forms send only `name`,
 `description`, `category`, and `defaultWeightage`; optional blank description,
 category, and weightage are sent as `null`. Client-side validation matches the
 backend rules: trimmed required name up to 150 characters, optional category
@@ -388,6 +399,43 @@ preservation/change, intentional removal, validation, search, errors, cycle
 conflicts, closable read-only editors, and non-DRAFT read-only access. For
 publication workflow and backend publication validations, see
 **HR performance cycle management** above.
+
+## HR self-service registration and access requests
+
+Public and HR-protected routes:
+
+| Screen | Route | Access |
+|---|---|---|
+| Register as HR | `/hr/register` | Guest only; redirects signed-in users to their dashboard |
+| Verify HR email | `/hr/register/verify?token=...` | Public; verifies the token on mount and offers resend |
+| HR access requests | `/hr/access-requests` | HR only |
+
+The public registration form collects full name, work email, organization name,
+password, and password confirmation. It validates the same password policy as
+account activation (at least 8 characters with a letter, number, and special
+character) before calling the backend. Registration and email verification do
+not create an account or grant HR privileges; an existing HR administrator must
+approve the verified request. The HR-only page supports status filters
+(`ALL`, `PENDING_APPROVAL`, `PENDING_EMAIL_VERIFICATION`, `APPROVED`,
+`REJECTED`), search by name/email/organization, pagination, and accessible
+approve/reject dialogs with an optional employee code or rejection reason.
+
+API contracts in `src/api/hrRegistrationApi.js`:
+
+| Function | Endpoint | Request |
+|---|---|---|
+| `registerHr(payload)` | `POST /auth/hr-registration/register` | `{ fullName, workEmail, organizationName, password, confirmPassword }` |
+| `verifyHrEmail(token)` | `POST /auth/hr-registration/verify` | `{ token }` |
+| `resendHrVerification(workEmail)` | `POST /auth/hr-registration/resend` | `{ workEmail }` |
+| `listHrRegistrations(status)` | `GET /hr/hr-registrations` | Optional `?status=` query |
+| `approveHrRegistration(id, employeeCode)` | `POST /hr/hr-registrations/{id}/approve` | `{ employeeCode }` when provided |
+| `rejectHrRegistration(id, reason)` | `POST /hr/hr-registrations/{id}/reject` | `{ reason }` when provided |
+
+Vitest coverage in `src/pages/auth/HrRegistration.test.jsx` and
+`src/pages/hr-access/HrAccessRequestsPage.test.jsx` mocks the API module and
+covers validation, trimming, resend flows, verification success/failure, list
+loading/empty/error states, filters, search, pagination, approve/reject
+dialogs, backend errors, and Escape/Cancel dismissal.
 
 ## Employee self-assessment
 

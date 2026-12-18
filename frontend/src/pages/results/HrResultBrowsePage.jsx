@@ -2,8 +2,11 @@ import { useCallback, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { getCycles } from '../../api/cycleApi.js'
 import { getHrCycleResults } from '../../api/resultApi.js'
+import Icon from '../../components/Icon.jsx'
 import ManagementRequestState from '../../components/ManagementRequestState.jsx'
+import Pagination from '../../components/Pagination.jsx'
 import { useApiResource } from '../../hooks/useApiResource.js'
+import usePagination from '../../hooks/usePagination.js'
 
 function formatValue(value) {
   return value == null || value === '' ? 'Not provided' : value
@@ -83,6 +86,18 @@ export default function HrResultBrowsePage() {
     return departmentMatches && searchMatches
   })
 
+  const {
+    page,
+    setPage,
+    pageCount,
+    visibleItems,
+    total,
+    pageSize,
+  } = usePagination(visibleResults, {
+    pageSize: 10,
+    resetKey: `${effectiveCycleId}|${department}|${search}`,
+  })
+
   const selectedCycle = cycles.find((cycle) => String(cycle.id) === String(effectiveCycleId))
   const isCurrentCycle = currentCycle && String(currentCycle.id) === String(effectiveCycleId)
   const publishedResultCount = results.filter((result) => result.status === 'PUBLISHED').length
@@ -138,13 +153,15 @@ export default function HrResultBrowsePage() {
             ))}
           </select>
         </label>
-        <label>
-          Search employees
+        <label className="search-control">
+          <span className="sr-only">Search employees</span>
+          <Icon name="search" size={16} className="search-control-icon" />
           <input
             type="search"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Search by name, code or designation"
+            aria-label="Search employees"
           />
         </label>
       </div>
@@ -181,49 +198,59 @@ export default function HrResultBrowsePage() {
       )}
 
       {!isLoading && !filterError && visibleResults.length > 0 && (
-        <div className="staff-table-wrap">
-          <table className="staff-table result-browse-table">
-            <thead>
-              <tr>
-                <th scope="col">Employee</th>
-                <th scope="col">Employee code</th>
-                <th scope="col">Department</th>
-                <th scope="col">Designation</th>
-                <th scope="col">Overall score</th>
-                <th scope="col">Grade</th>
-                <th scope="col">Publication status</th>
-                <th scope="col">Published date</th>
-                <th scope="col">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {visibleResults.map((result) => {
-                const employee = result.employee || {}
-                return (
-                  <tr key={result.resultId}>
-                    <td>{employee.fullName || 'Employee result'}</td>
-                    <td>{formatValue(employee.employeeCode)}</td>
-                    <td>{formatValue(employee.department)}</td>
-                    <td>{formatValue(employee.designation)}</td>
-                    <td>{formatValue(result.overallScore)}</td>
-                    <td>{result.grade ? formatStatus(result.grade) : 'Not provided'}</td>
-                    <td>
-                      <span className={`status-pill status-${(result.status || '').toLowerCase()}`}>
-                        {formatStatus(result.status)}
-                      </span>
-                    </td>
-                    <td>{formatValue(result.publishedAt)}</td>
-                    <td>
-                      <div className="table-actions">
-                        <Link to={`/hr/results/${result.resultId}`}>View result</Link>
-                      </div>
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
+        <>
+          <div className="staff-table-wrap">
+            <table className="staff-table result-browse-table">
+              <thead>
+                <tr>
+                  <th scope="col">Employee</th>
+                  <th scope="col">Employee code</th>
+                  <th scope="col">Department</th>
+                  <th scope="col">Designation</th>
+                  <th scope="col">Overall score</th>
+                  <th scope="col">Grade</th>
+                  <th scope="col">Publication status</th>
+                  <th scope="col">Published date</th>
+                  <th scope="col">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visibleItems.map((result) => {
+                  const employee = result.employee || {}
+                  return (
+                    <tr key={result.resultId}>
+                      <td>{employee.fullName || 'Employee result'}</td>
+                      <td>{formatValue(employee.employeeCode)}</td>
+                      <td>{formatValue(employee.department)}</td>
+                      <td>{formatValue(employee.designation)}</td>
+                      <td>{formatValue(result.overallScore)}</td>
+                      <td>{result.grade ? formatStatus(result.grade) : 'Not provided'}</td>
+                      <td>
+                        <span className={`status-pill status-${(result.status || '').toLowerCase()}`}>
+                          {formatStatus(result.status)}
+                        </span>
+                      </td>
+                      <td>{formatValue(result.publishedAt)}</td>
+                      <td>
+                        <div className="table-actions">
+                          <Link to={`/hr/results/${result.resultId}`}>View result</Link>
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+          <Pagination
+            page={page}
+            pageCount={pageCount}
+            total={total}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            itemLabel="results"
+          />
+        </>
       )}
     </section>
   )
