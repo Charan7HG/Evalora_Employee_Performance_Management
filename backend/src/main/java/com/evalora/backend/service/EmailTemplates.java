@@ -127,6 +127,121 @@ final class EmailTemplates {
             This is an automated message. Please do not reply.
             """;
 
+    private static final String HR_VERIFICATION_HTML = """
+            <!DOCTYPE html>
+            <html lang="en">
+            <head>
+                <meta charset="UTF-8" />
+                <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+                <title>Verify your work email for Evalora</title>
+            </head>
+            <body style="margin:0;padding:0;background-color:#f5f8fc;font-family:Arial,Helvetica,sans-serif;color:#111827;">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f5f8fc;padding:24px 12px;">
+                    <tr>
+                        <td align="center">
+                            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background-color:#ffffff;border:1px solid #e5e7eb;border-radius:8px;padding:32px;">
+                                <tr>
+                                    <td>
+                                        <h1 style="margin:0 0 16px;font-size:22px;color:#111827;">Verify your work email</h1>
+                                        <p style="margin:0 0 12px;font-size:16px;">Hello {{name}},</p>
+                                        <p style="margin:0 0 12px;font-size:16px;">We received a request to create an Evalora HR account{{organization}} for this email address.</p>
+                                        <p style="margin:0 0 12px;font-size:16px;">Confirm your email address to continue. After verification, an existing HR administrator must approve your request before your account is created.</p>
+                                        <p style="margin:0 0 12px;font-size:16px;">This verification link expires in 24 hours and can be used once.</p>
+                                        <p style="margin:24px 0;">
+                                            <a href="{{url}}" style="background-color:#4f46e5;color:#ffffff;padding:12px 24px;text-decoration:none;border-radius:6px;font-weight:bold;display:inline-block;">Verify my email</a>
+                                        </p>
+                                        <p style="margin:0 0 8px;font-size:14px;color:#374151;">If the button does not work, copy this address into your browser:</p>
+                                        <p style="margin:0 0 24px;font-size:13px;word-break:break-all;color:#374151;">{{url}}</p>
+                                        <p style="margin:0 0 12px;font-size:14px;color:#374151;">If you were not expecting this email, you can safely ignore it. No account will be created.</p>
+                                        <hr style="border:none;border-top:1px solid #e5e7eb;margin:24px 0;" />
+                                        <p style="margin:0;font-size:12px;color:#6b7280;">
+                                            This message was sent to {{email}} because someone registered for Evalora HR access with that address.<br />
+                                            Evalora - Performance, with Purpose<br />
+                                            This is an automated message. Please do not reply.
+                                        </p>
+                                    </td>
+                                </tr>
+                            </table>
+                        </td>
+                    </tr>
+                </table>
+            </body>
+            </html>
+            """;
+
+    private static final String HR_VERIFICATION_TEXT = """
+            Verify your work email
+
+            Hello {{name}},
+            We received a request to create an Evalora HR account{{organization}} for this email address.
+            Confirm your email address to continue. After verification, an existing HR administrator must approve your request before your account is created.
+
+            Open this link to verify your email:
+            {{url}}
+
+            This verification link expires in 24 hours and can be used once.
+            If you were not expecting this email, you can safely ignore it. No account will be created.
+
+            This message was sent to {{email}} because someone registered for Evalora HR access with that address.
+            Evalora - Performance, with Purpose
+            This is an automated message. Please do not reply.
+            """;
+
+    private static final String HR_APPROVED_HTML = """
+            <!DOCTYPE html>
+            <html lang="en">
+            <head>
+                <meta charset="UTF-8" />
+                <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+                <title>Your Evalora HR account is approved</title>
+            </head>
+            <body style="margin:0;padding:0;background-color:#f5f8fc;font-family:Arial,Helvetica,sans-serif;color:#111827;">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f5f8fc;padding:24px 12px;">
+                    <tr>
+                        <td align="center">
+                            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background-color:#ffffff;border:1px solid #e5e7eb;border-radius:8px;padding:32px;">
+                                <tr>
+                                    <td>
+                                        <h1 style="margin:0 0 16px;font-size:22px;color:#111827;">Your HR account is approved</h1>
+                                        <p style="margin:0 0 12px;font-size:16px;">Hello {{name}},</p>
+                                        <p style="margin:0 0 12px;font-size:16px;">An Evalora HR administrator reviewed and approved your registration. Your HR account is now active.</p>
+                                        <p style="margin:0 0 12px;font-size:16px;">Sign in with the email address and password you chose during registration.</p>
+                                        <p style="margin:24px 0;">
+                                            <a href="{{url}}" style="background-color:#4f46e5;color:#ffffff;padding:12px 24px;text-decoration:none;border-radius:6px;font-weight:bold;display:inline-block;">Sign in to Evalora</a>
+                                        </p>
+                                        <p style="margin:0 0 8px;font-size:14px;color:#374151;">If the button does not work, copy this address into your browser:</p>
+                                        <p style="margin:0 0 24px;font-size:13px;word-break:break-all;color:#374151;">{{url}}</p>
+                                        <hr style="border:none;border-top:1px solid #e5e7eb;margin:24px 0;" />
+                                        <p style="margin:0;font-size:12px;color:#6b7280;">
+                                            This message was sent to {{email}} because your Evalora HR registration was approved.<br />
+                                            Evalora - Performance, with Purpose<br />
+                                            This is an automated message. Please do not reply.
+                                        </p>
+                                    </td>
+                                </tr>
+                            </table>
+                        </td>
+                    </tr>
+                </table>
+            </body>
+            </html>
+            """;
+
+    private static final String HR_APPROVED_TEXT = """
+            Your HR account is approved
+
+            Hello {{name}},
+            An Evalora HR administrator reviewed and approved your registration. Your HR account is now active.
+            Sign in with the email address and password you chose during registration.
+
+            Open this link to sign in:
+            {{url}}
+
+            This message was sent to {{email}} because your Evalora HR registration was approved.
+            Evalora - Performance, with Purpose
+            This is an automated message. Please do not reply.
+            """;
+
     private EmailTemplates() {
     }
 
@@ -160,6 +275,59 @@ final class EmailTemplates {
         return OTP_TEXT
                 .replace("{{name}}", displayName(recipientName))
                 .replace("{{otp}}", otp);
+    }
+
+    static String hrVerificationSubject() {
+        return "Verify your work email for Evalora";
+    }
+
+    static String hrVerificationHtml(String recipientName, String verificationUrl,
+                                     String recipientEmail, String organizationName) {
+        String organization = organizationName == null || organizationName.isBlank()
+                ? ""
+                : " for " + escapedOrganization(organizationName);
+        return HR_VERIFICATION_HTML
+                .replace("{{name}}", escapedDisplayName(recipientName))
+                .replace("{{organization}}", organization)
+                .replace("{{url}}", escapeHtml(verificationUrl))
+                .replace("{{email}}", escapeHtml(recipientEmail == null ? "" : recipientEmail.trim()));
+    }
+
+    static String hrVerificationText(String recipientName, String verificationUrl,
+                                     String recipientEmail, String organizationName) {
+        String organization = organizationName == null || organizationName.isBlank()
+                ? ""
+                : " for " + organizationName.trim();
+        return HR_VERIFICATION_TEXT
+                .replace("{{name}}", displayName(recipientName))
+                .replace("{{organization}}", organization)
+                .replace("{{url}}", verificationUrl)
+                .replace("{{email}}", recipientEmail == null ? "" : recipientEmail.trim());
+    }
+
+    static String hrRegistrationApprovedSubject() {
+        return "Your Evalora HR account is approved";
+    }
+
+    static String hrRegistrationApprovedHtml(String recipientName, String loginUrl,
+                                             String recipientEmail) {
+        return HR_APPROVED_HTML
+                .replace("{{name}}", escapedDisplayName(recipientName))
+                .replace("{{url}}", escapeHtml(loginUrl))
+                .replace("{{email}}", escapeHtml(recipientEmail == null ? "" : recipientEmail.trim()));
+    }
+
+    static String hrRegistrationApprovedText(String recipientName, String loginUrl,
+                                             String recipientEmail) {
+        return HR_APPROVED_TEXT
+                .replace("{{name}}", displayName(recipientName))
+                .replace("{{url}}", loginUrl)
+                .replace("{{email}}", recipientEmail == null ? "" : recipientEmail.trim());
+    }
+
+    private static String escapedOrganization(String organizationName) {
+        String trimmed = organizationName.trim();
+        return trimmed.length() > 150 ? trimmed.substring(0, 150) : trimmed;
     }
 
     /**

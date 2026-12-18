@@ -72,6 +72,12 @@ public class SecurityConfig {
             // Activation links are opened from an email, before the user has a
             // token, so this endpoint must be public.
             "/api/auth/activate-account",
+            // Self-service HR registration: public registration, email
+            // verification and resend. None of these grant HR privileges;
+            // approval lives under the HR-only /api/hr/hr-registrations path.
+            "/api/auth/hr-registration/register",
+            "/api/auth/hr-registration/verify",
+            "/api/auth/hr-registration/resend",
             "/api/auth/dev-reset-password"
     };
 

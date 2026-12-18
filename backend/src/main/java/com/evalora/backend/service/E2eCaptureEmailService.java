@@ -64,6 +64,20 @@ public class E2eCaptureEmailService implements EmailService {
                 requireContent(otp)));
     }
 
+    @Override
+    public void sendHrEmailVerificationEmail(String recipientEmail, String recipientName,
+                                             String verificationUrl, String organizationName) {
+        capture(new CapturedEmail("hr-registration-verification", requireRecipient(recipientEmail),
+                null, requireContent(verificationUrl)));
+    }
+
+    @Override
+    public void sendHrRegistrationApprovedEmail(String recipientEmail, String recipientName,
+                                                String loginUrl) {
+        capture(new CapturedEmail("hr-registration-approved", requireRecipient(recipientEmail),
+                null, requireContent(loginUrl)));
+    }
+
     private synchronized void capture(CapturedEmail message) {
         if (messageCount >= MAX_MESSAGES) {
             throw new IllegalStateException("E2E email capture limit reached.");

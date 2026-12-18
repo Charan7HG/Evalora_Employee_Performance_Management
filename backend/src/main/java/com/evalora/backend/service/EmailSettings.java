@@ -15,10 +15,14 @@ record EmailSettings(boolean enabled, String fromAddress, String fromName) {
 
         String fromAddress = firstNonBlank(
                 environment.getProperty("EVALORA_MAIL_FROM_ADDRESS"),
+                environment.getProperty("MAIL_FROM_ADDRESS"),
+                environment.getProperty("SMTP_FROM"),
                 environment.getProperty("evalora.mail.from-address"));
 
         String fromName = firstNonBlank(
                 environment.getProperty("EVALORA_MAIL_FROM_NAME"),
+                environment.getProperty("MAIL_FROM_NAME"),
+                environment.getProperty("SMTP_FROM_NAME"),
                 environment.getProperty("evalora.mail.from-name"));
 
         return new EmailSettings(

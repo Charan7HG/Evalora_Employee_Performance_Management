@@ -81,6 +81,34 @@ public class BrevoEmailService implements EmailService {
                 EmailTemplates.otpText(recipientName, otp));
     }
 
+    @Override
+    public void sendHrEmailVerificationEmail(String recipientEmail, String recipientName,
+                                             String verificationUrl, String organizationName) {
+        if (!settings.enabled()) {
+            return;
+        }
+
+        String url = EmailTemplates.requireValidActivationUrl(verificationUrl);
+        send(recipientEmail, recipientName,
+                EmailTemplates.hrVerificationSubject(),
+                EmailTemplates.hrVerificationHtml(recipientName, url, recipientEmail, organizationName),
+                EmailTemplates.hrVerificationText(recipientName, url, recipientEmail, organizationName));
+    }
+
+    @Override
+    public void sendHrRegistrationApprovedEmail(String recipientEmail, String recipientName,
+                                                String loginUrl) {
+        if (!settings.enabled()) {
+            return;
+        }
+
+        String url = EmailTemplates.requireValidActivationUrl(loginUrl);
+        send(recipientEmail, recipientName,
+                EmailTemplates.hrRegistrationApprovedSubject(),
+                EmailTemplates.hrRegistrationApprovedHtml(recipientName, url, recipientEmail),
+                EmailTemplates.hrRegistrationApprovedText(recipientName, url, recipientEmail));
+    }
+
     private void send(String recipientEmail, String recipientName, String subject,
                       String htmlContent, String plainTextContent) {
         String recipient = EmailTemplates.requireValidRecipientEmail(recipientEmail);
