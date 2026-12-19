@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { getCycles } from '../../api/cycleApi.js'
 import Icon from '../../components/Icon.jsx'
 import ManagementRequestState from '../../components/ManagementRequestState.jsx'
@@ -16,13 +16,15 @@ function formatStatus(status = '') {
 }
 
 export default function CycleListPage() {
+  const [params, setParams] = useSearchParams()
+  const status = params.get('status') || ''
   const [search, setSearch] = useState('')
   const loader = useCallback(() => getCycles(), [])
   const { data, error, isLoading, retry } = useApiResource(loader, 'cycles')
   const cycles = Array.isArray(data) ? data : []
   const searchTerm = search.trim().toLocaleLowerCase()
   const visibleCycles = cycles.filter((cycle) => (
-    (cycle.name || '').toLocaleLowerCase().includes(searchTerm)
+    (!status || cycle.status === status) && (cycle.name || '').toLocaleLowerCase().includes(searchTerm)
   ))
   const {
     page,
@@ -31,7 +33,7 @@ export default function CycleListPage() {
     visibleItems,
     total,
     pageSize,
-  } = usePagination(visibleCycles, { pageSize: 10, resetKey: search })
+  } = usePagination(visibleCycles, { pageSize: 10, resetKey: status + search })
 
   return (
     <section aria-labelledby="cycle-list-title">
@@ -58,6 +60,16 @@ export default function CycleListPage() {
             aria-label="Search cycles"
           />
         </label>
+        <label>
+          Cycle status
+          <select value={status} onChange={event => setParams(event.target.value ? { status: event.target.value } : {})}>
+            <option value="">All cycles</option>
+            <option value="DRAFT">Draft</option>
+            <option value="PUBLISHED">Published</option>
+            <option value="IN_PROGRESS">In progress</option>
+            <option value="COMPLETED">Completed</option>
+          </select>
+        </label>
       </div>
 
       <ManagementRequestState error={error} isLoading={isLoading} onRetry={retry} />
@@ -75,7 +87,7 @@ export default function CycleListPage() {
           : (
             <>
               <div className="staff-table-wrap">
-                <table className="staff-table cycle-table">
+                <table className="staff-table record-table cycle-table">
                   <thead>
                     <tr>
                       <th scope="col">Cycle name</th>
@@ -93,20 +105,20 @@ export default function CycleListPage() {
                   <tbody>
                     {visibleItems.map((cycle) => (
                     <tr key={cycle.id}>
-                      <td>{cycle.name}</td>
-                      <td className="cycle-description-cell">{cycle.description || '—'}</td>
-                      <td>{formatDate(cycle.startDate)}</td>
-                      <td>{formatDate(cycle.endDate)}</td>
-                      <td>{formatDate(cycle.selfAssessmentDeadline)}</td>
-                      <td>{formatDate(cycle.managerReviewDeadline)}</td>
-                      <td>{formatDate(cycle.hrReviewDeadline)}</td>
-                      <td>
+                      <td data-label="Cycle name">{cycle.name}</td>
+                      <td data-label="Description" className="cycle-description-cell">{cycle.description || '—'}</td>
+                      <td data-label="Start date">{formatDate(cycle.startDate)}</td>
+                      <td data-label="End date">{formatDate(cycle.endDate)}</td>
+                      <td data-label="Self-assessment deadline">{formatDate(cycle.selfAssessmentDeadline)}</td>
+                      <td data-label="Manager review deadline">{formatDate(cycle.managerReviewDeadline)}</td>
+                      <td data-label="HR review deadline">{formatDate(cycle.hrReviewDeadline)}</td>
+                      <td data-label="Status">
                         <span className={`status-pill cycle-status-${(cycle.status || '').toLowerCase()}`}>
                           {formatStatus(cycle.status)}
                         </span>
                       </td>
-                      <td>{cycle.createdAt ? new Date(cycle.createdAt).toLocaleDateString() : '—'}</td>
-                      <td>
+                      <td data-label="Created">{cycle.createdAt ? new Date(cycle.createdAt).toLocaleDateString() : '—'}</td>
+                      <td data-label="Actions">
                         <div className="table-actions">
                           <Link to={`/hr/cycles/${cycle.id}`}>View</Link>
                           {cycle.status === 'DRAFT' && (

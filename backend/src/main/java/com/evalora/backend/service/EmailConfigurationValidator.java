@@ -39,7 +39,7 @@ public class EmailConfigurationValidator {
                             + "EVALORA_MAIL_FROM_ADDRESS must not use a .local address.");
         }
 
-        if (environment.acceptsProfiles(Profiles.of("gmail"))) {
+        if (environment.acceptsProfiles(Profiles.of("gmail | smtp"))) {
             requireProperty(environment, "spring.mail.host", "SMTP_HOST");
             requireProperty(environment, "spring.mail.username", "SMTP_USERNAME");
             requireProperty(environment, "spring.mail.password", "SMTP_PASSWORD");

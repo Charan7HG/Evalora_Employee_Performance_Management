@@ -216,4 +216,8 @@ public class E2eCaptureEmailService implements EmailService {
         }
         return content;
     }
+    @Override
+    public void sendRejection(String email, String name) {
+        capture(new CapturedEmail("hr-registration-rejected", requireRecipient(email), null, REJECTION));
+    }
 }

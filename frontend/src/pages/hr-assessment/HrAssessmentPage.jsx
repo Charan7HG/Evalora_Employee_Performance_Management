@@ -1,3 +1,4 @@
+import { formatTimestamp } from '../../utils/formatTimestamp.js'
 import { useCallback, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { getApiErrorMessage } from '../../api/axiosInstance.js'
@@ -174,7 +175,7 @@ function HrAssessmentForm({ assessment, onRefresh }) {
       )}
       <div className="manager-assessment-status">
         <span>Assignment status: <strong>{formatStatus(status)}</strong></span>
-        {finalizedAt && <span>HR finalized: {finalizedAt}</span>}
+        {finalizedAt && <span>HR finalized: {formatTimestamp(finalizedAt)}</span>}
         <span>HR ratings completed: {ratedCount} of {entries.length}</span>
       </div>
       <p className="manager-assessment-reference-note">

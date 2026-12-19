@@ -54,7 +54,7 @@ function AssignmentList({ assignedKpis }) {
     <>
       <p className="cycle-weightage-summary">{summarizeWeightages(assignedKpis)}</p>
       <div className="staff-table-wrap">
-        <table className="staff-table cycle-kpi-table">
+        <table className="staff-table record-table cycle-kpi-table">
           <thead>
             <tr>
               <th scope="col">KPI</th>
@@ -67,11 +67,11 @@ function AssignmentList({ assignedKpis }) {
           <tbody>
             {assignedKpis.map((kpi) => (
               <tr key={kpi.id}>
-                <td>{kpi.name}</td>
-                <td>{kpi.category || '—'}</td>
-                <td>{kpi.kpiType === 'HR' ? 'HR assessed' : 'Manager assessed'}</td>
-                <td className="cycle-kpi-description">{kpi.description || '—'}</td>
-                <td>{formatWeightage(kpi.weightage)}</td>
+                <td data-label="KPI">{kpi.name}</td>
+                <td data-label="Category">{kpi.category || '—'}</td>
+                <td data-label="Assessment">{kpi.kpiType === 'HR' ? 'HR assessed' : 'Manager assessed'}</td>
+                <td data-label="Description" className="cycle-kpi-description">{kpi.description || '—'}</td>
+                <td data-label="Weightage">{formatWeightage(kpi.weightage)}</td>
               </tr>
             ))}
           </tbody>

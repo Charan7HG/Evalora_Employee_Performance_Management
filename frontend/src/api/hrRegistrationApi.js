@@ -23,7 +23,7 @@ export function resendHrVerification(workEmail) {
 export function listHrRegistrations(status) {
   const params = status ? { status } : undefined
   return apiClient
-    .get('/hr/hr-registrations', { params })
+    .get('/admin/hr-registrations', { params })
     .then((response) => response.data)
 }
 
@@ -32,13 +32,13 @@ export function approveHrRegistration(registrationId, employeeCode) {
     ? { employeeCode: employeeCode.trim() }
     : {}
   return apiClient
-    .post(`/hr/hr-registrations/${registrationId}/approve`, body)
+    .post(`/admin/hr-registrations/${registrationId}/approve`, body)
     .then((response) => response.data)
 }
 
 export function rejectHrRegistration(registrationId, reason) {
   const body = reason && reason.trim() ? { reason: reason.trim() } : {}
   return apiClient
-    .post(`/hr/hr-registrations/${registrationId}/reject`, body)
+    .post(`/admin/hr-registrations/${registrationId}/reject`, body)
     .then((response) => response.data)
 }

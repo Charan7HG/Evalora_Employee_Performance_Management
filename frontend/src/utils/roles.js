@@ -1,6 +1,7 @@
-export const USER_ROLES = Object.freeze(['HR', 'MANAGER', 'EMPLOYEE'])
+export const USER_ROLES = Object.freeze(['ADMIN', 'HR', 'MANAGER', 'EMPLOYEE'])
 
 const DASHBOARD_PATHS = Object.freeze({
+  ADMIN: '/admin/dashboard',
   HR: '/hr/dashboard',
   MANAGER: '/manager/dashboard',
   EMPLOYEE: '/employee/dashboard',

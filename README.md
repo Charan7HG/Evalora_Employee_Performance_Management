@@ -15,7 +15,8 @@ PostgreSQL stores all data, and Flyway owns the schema so application code never
 
 | Role | Capabilities |
 |---|---|
-| **HR** | Review HR access requests, manage employees and managers (including reporting lines), maintain the KPI catalogue, create and configure performance cycles, assign KPIs and employees, monitor workflow status, perform HR assessment, and publish results |
+| **ADMIN** | Global registration reviewer (single account, not tied to a company): review HR access requests at `/admin/dashboard`, approve or decline them, and suspend or restore HR accounts at `/admin/accounts` |
+| **HR** | Manage employees and managers within the company workspace (including reporting lines), maintain the KPI catalogue, create and configure performance cycles, assign KPIs and employees, monitor workflow status, perform HR assessment, and publish results |
 | **MANAGER** | View direct reports and team dashboards, review employee self-assessments, submit manager ratings and comments, and view results for their team |
 | **EMPLOYEE** | View the current performance cycle, complete and submit self-assessments with KPI ratings and comments, and view published results |
 
@@ -23,7 +24,7 @@ PostgreSQL stores all data, and Flyway owns the schema so application code never
 
 - Stateless JWT authentication with database-backed role and account-status checks.
 - HR staff management: create, update, deactivate, and reactivate employees and managers, with append-only reporting-line history. **New accounts are created pending activation; HR receives an activation email.**
-- **HR self-service registration**: public `/hr/register` page collects full name, work email, organization, and password; the backend sends an expiring single-use email verification link. Registration and email verification never grant HR privileges: an existing HR administrator must explicitly approve or reject the request from **HR Access Requests** (`/hr/access-requests`). Approved requests create an enabled HR account and employee profile with a BCrypt password hash; duplicate emails are rejected. The production/dev HR bootstrap remains available as a recovery path when no HR account exists.
+- **HR self-service registration**: public `/hr/register` page collects full name, work email, organization, and password; the backend sends an expiring single-use email verification link. Registration and email verification never grant HR privileges: the global ADMIN must explicitly approve or reject the verified request from **HR access requests** (`/admin/dashboard`). Approval creates the company workspace (or joins an existing one by normalized name) with an enabled HR account and employee profile; the applicant receives an approval or rejection email. Duplicate emails are rejected. The production/dev HR bootstrap remains available as a recovery path when no HR account exists.
 - **Employee/manager email onboarding**: HR submits details → account created with `enabled=false` → activation email sent → user sets own password via single-use link → account becomes enabled.
 - KPI catalogue with KPI types and assignment to performance cycles.
 - Performance cycle lifecycle: draft, publish, in progress, completed, and results published.
@@ -31,9 +32,9 @@ PostgreSQL stores all data, and Flyway owns the schema so application code never
 - Role-specific dashboards with workflow counters and current-cycle information.
 - Published results with frozen KPI snapshots and persisted scores.
 - Swagger / OpenAPI documentation for the REST API.
-- Versioned PostgreSQL schema migrations (Flyway `V1`-`V9`).
+- Versioned PostgreSQL schema migrations (Flyway `V1`-`V10`, including V10 multi-company boundaries and the global ADMIN role).
 - Explicit Spring profile enforcement (`EnvironmentProfileValidator` refuses startup without `dev`, `prod`, `test`, `e2e-capture`, or `e2e-bootstrap`, and rejects conflicting combinations such as `dev,prod`).
-- Persistent rate limiting (`rate_limit_buckets`), durable email outbox tracking (`email_outbox_messages`) with honest `ACCEPTED` provider-handoff status, scheduled retries, and HR-only inspection/retry endpoints (`/api/hr/email-outbox`).
+- Persistent rate limiting (`rate_limit_buckets`), durable email outbox tracking (`email_outbox_messages`) for HR verification and approval/rejection email with honest `ACCEPTED` provider-handoff status, scheduled retries, and admin-only inspection/retry endpoints (`/api/admin/email-outbox`).
 - Configurable CORS allow-list, environment-driven configuration, and separate local/production Spring profiles.
 - Password policy enforces 8+ characters and BCrypt's 72 UTF-8 byte ceiling across registration, activation, reset, change, login, and bootstrap seeders.
 - Expired or terminal HR registration requests have password hashes and verification tokens scrubbed immediately and are purged after 90 days.
@@ -76,8 +77,10 @@ PostgreSQL  ── schema created and versioned by Flyway (database/migrations)
 ```
 
 - Authentication is stateless: no server session, no cookies. The JWT travels in the `Authorization` header.
-- Authorization is enforced by path prefix: `/api/hr/**` → `ROLE_HR`, `/api/manager/**` → `ROLE_MANAGER`,
-  `/api/employee/**` → `ROLE_EMPLOYEE`.
+- Authorization is enforced by path prefix: `/api/admin/**` → `ROLE_ADMIN`, `/api/hr/**` → `ROLE_HR`,
+  `/api/manager/**` → `ROLE_MANAGER`, `/api/employee/**` → `ROLE_EMPLOYEE`.
+- Company-scoped data is isolated by `company_id`; the single ADMIN account has no company. See
+  [`docs/global-admin.md`](docs/global-admin.md) for provisioning and migration notes.
 - Flyway migrations are applied at startup. Hibernate runs with `ddl-auto=validate` and fails fast on a schema mismatch.
 - Configuration is supplied through environment variables. Real values live in an untracked `.env` file locally or in
   the platform's secret manager in production.
@@ -111,8 +114,8 @@ PMS/
 │   ├── .env.example
 │   └── src/                      Pages, components, API clients, tests
 ├── database/
-│   └── migrations/               Flyway V1–V9 SQL (canonical schema)
-├── docs/                         Setup, API, security, database, scoring and deployment docs
+│   └── migrations/               Flyway V1–V10 SQL (canonical schema)
+├── docs/                         Setup, API, security, database, scoring, admin and email docs
 ├── .env.example                  Local environment template (placeholders only)
 ├── .gitignore
 └── README.md
@@ -182,6 +185,8 @@ The backend loads the repository-root `.env` through
 | `JWT_SECRET` | Yes | HS256 signing key, at least 32 bytes. The backend refuses to start without it |
 | `JWT_EXPIRATION` | No | Token lifetime in milliseconds; defaults to 8 hours (`28800000`) |
 | `SPRING_PROFILES_ACTIVE` | Required (no default) | Must explicitly specify `dev`, `prod`, `test`, `e2e-capture`, or `e2e-bootstrap`. `gmail` can be added as a provider profile (e.g. `prod,gmail`). Startup fails if missing or conflicting (e.g. `dev,prod`). |
+| `EVALORA_ADMIN_EMAIL` | Initial admin setup | Email for the sole global ADMIN account created at startup when set together with `EVALORA_ADMIN_PASSWORD`. Remove both after first successful login. See [`docs/global-admin.md`](docs/global-admin.md) |
+| `EVALORA_ADMIN_PASSWORD` | Initial admin setup | Strong password (12+ characters, must satisfy the password policy) for the global ADMIN. Remove after first successful login |
 | `EVALORA_BOOTSTRAP_HR_EMAIL` | Dev only | Initial HR account email created by the `dev` seeder |
 | `EVALORA_BOOTSTRAP_HR_PASSWORD` | Dev only | Initial HR password; must satisfy the password policy |
 | `EVALORA_BOOTSTRAP_HR_EMPLOYEE_CODE` | No | Defaults to `HR-001` |

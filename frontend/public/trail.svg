@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 920" width="760" height="920" preserveAspectRatio="none">
+<defs>
+ <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#afdbf6"/><stop offset=".52" stop-color="#fff1cf"/><stop offset="1" stop-color="#ffc380"/></linearGradient>
+ <linearGradient id="sun" x2="0" y2="1"><stop stop-color="#ffb151"/><stop offset="1" stop-color="#ffdd94"/></linearGradient>
+ <linearGradient id="hill" x2=".95" y2=".15"><stop stop-color="#167581"/><stop offset="1" stop-color="#76bf99"/></linearGradient>
+ <linearGradient id="meadow" x2=".85" y2=".6"><stop stop-color="#a2cd75"/><stop offset="1" stop-color="#228276"/></linearGradient>
+ <path id="pine" d="M0 0 -9 33 -5 30 -15 57 -10 54 -21 83 -15 79 -26 108 -3 103 -3 120 3 120 3 103 27 108 15 78 21 83 10 54 15 57 5 30 9 33Z"/>
+ <path id="bird" d="M0 0Q12 1 18 9Q23 -2 37 -4Q24 1 18 15Q10 5 0 0Z"/>
+ <g id="grove"><use href="#pine" transform="translate(0 28) scale(.65)"/><use href="#pine" x="22"/><use href="#pine" transform="translate(48 40) scale(.6)"/></g>
+ <filter id="texture"><feTurbulence baseFrequency=".62" numOctaves="3" stitchTiles="stitch"/></filter>
+</defs>
+<path fill="url(#sky)" d="M0 0H760V920H0Z"/>
+<circle cx="521" cy="403" r="113" fill="#fff6d9" opacity=".46"/>
+<circle cx="521" cy="403" r="91" fill="url(#sun)"/>
+<g fill="#fffdf0" opacity=".8">
+ <path d="M0 317 Q45 273 87 313 Q130 302 146 329 L274 341H0ZM760 258Q716 246 689 279Q657 273 639 288L542 299H760Z"/>
+ <path d="M0 399L154 393Q179 369 207 385Q249 340 296 388L396 400ZM445 436L635 422Q650 407 680 416Q730 371 760 406V436Z"/>
+</g>
+<g fill="#1a4960"><use href="#bird" x="352" y="307"/><use href="#bird" transform="translate(405 288) scale(.62)"/><use href="#bird" transform="translate(320 331) scale(.48)"/></g>
+<path fill="#9fbcc7" d="M0 483L126 416L165 432L267 391L310 432L352 446L401 482L468 451L503 473L571 432L620 448L760 383V700H0Z"/>
+<path fill="#678fae" d="M0 394L64 428L97 425L238 510L323 468L357 485L375 480L455 531L525 496L553 499L673 426L693 432L760 387V699H0Z"/>
+<path fill="#446f92" d="M0 435L113 484L167 492L255 552L389 525L449 546L586 523L760 450V720H0Z"/>
+<path fill="#b7dfd5" d="M0 554H760V724H0Z"/>
+<path fill="#ffe9b6" d="M430 556H583L521 561L560 565H449L502 561ZM405 575H548L463 580H494L435 585L452 580ZM252 598H468L397 603Z"/>
+<path fill="#26627b" d="M760 455Q625 492 593 530T458 567H760Z"/>
+<path fill="url(#hill)" d="M0 480Q87 487 175 551T466 620L760 674V920H0Z"/>
+<g fill="#15586a"><use href="#grove" transform="translate(64 474) scale(.8)"/><use href="#grove" transform="translate(122 516) scale(.55)"/><use href="#grove" transform="translate(180 551) scale(.4)"/></g>
+<path fill="#36897e" d="M760 516Q703 573 561 597T240 698H760Z"/>
+<g fill="#155563"><use href="#grove" transform="translate(646 481) scale(1.1)"/><use href="#grove" transform="translate(601 531) scale(.76)"/><use href="#grove" transform="translate(562 558) scale(.55)"/></g>
+<path fill="url(#meadow)" d="M0 581C209 591 311 691 501 642Q629 608 760 621V920H0Z"/>
+<path fill="#116367" d="M0 652Q150 681 276 767T760 800V920H0Z"/>
+<path fill="url(#meadow)" d="M760 655C591 734 389 692 94 920H760Z"/>
+<path fill="#ffe2a3" d="M367 651C187 689 713 686 465 743S230 856 282 920H503C232 800 623 774 549 715C509 684 248 684 367 651Z"/>
+<g transform="translate(446 682)">
+ <path stroke="#183b50" stroke-width="6" stroke-linecap="round" d="M-3 0L-8 30M2 0L6 13L16 26"/>
+ <path stroke="#203b45" stroke-width="2" d="M-19 -8L-21 30"/>
+ <circle cy="-37" r="8" fill="#162e43"/>
+ <path fill="#ef713c" d="M-7 -31Q0 -35 8 -30L18 -8L12 -6L9 -14L11 3H-10L-9 -13L-19 -6L-22 -11Z"/>
+ <rect x="-8" y="-29" width="16" height="25" rx="5" fill="#783d37"/><path fill="#ffac43" d="M-9 -39Q-1 -54 8 -40L12 -37H-11Z"/>
+</g>
+<g fill="#0c4655"><use href="#grove" transform="translate(2 465) scale(2.5)"/><use href="#grove" transform="translate(139 620) scale(1.45)"/><use href="#grove" transform="translate(662 533) scale(2.4)"/><use href="#grove" transform="translate(608 678) scale(1.2)"/></g>
+<path fill="#093746" d="M0 710Q169 768 234 920H0ZM760 742Q670 768 534 920H760Z"/>
+<path filter="url(#texture)" opacity=".095" d="M0 0H760V920H0Z"/>
+</svg>

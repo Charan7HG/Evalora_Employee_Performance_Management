@@ -6,7 +6,10 @@ This document describes the security layer that already exists: stateless JWT au
 tracking, account lockout, current-user retrieval, stateless logout, change / forgot / reset password, HR-only
 staff, KPI and performance-cycle management, employee self-assessment, manager assessment, HR assessment and final
 score generation, HR result publication, role-scoped published-result viewing, and read-only role-specific dashboards.
-It deliberately contains **no public registration, no HR-creation API, no ADMIN role, or email sending**.
+It originally contained **no public registration, no HR-creation API, no ADMIN role, or email sending**. Later work
+adds email verification, public HR self-service registration with global-ADMIN approval, company boundaries and the
+email outbox; see [`global-admin.md`](global-admin.md) and [`email-interview.md`](email-interview.md) for the current
+model.
 
 ---
 This document has been updated to include the new features from Phases 5C-5F:
@@ -383,7 +386,7 @@ exception is not logged with the token either.
 
 ## 10. Login endpoint
 
-`POST /api/auth/login` is the only public business endpoint. It returns a token for any of the three roles; there is
+`POST /api/auth/login` is the public sign-in endpoint (public HR registration also exists separately). It returns a token for any of the four roles; there is
 no role field in the request and no role-specific login URL.
 
 Request:

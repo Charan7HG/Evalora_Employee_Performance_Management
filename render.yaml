@@ -63,6 +63,12 @@ services:
         sync: false
       - key: EVALORA_MAIL_FROM_NAME
         value: Evalora
+      # Sole global ADMIN reviewer (no company). Set both for initial startup,
+      # sign in at /admin/dashboard, then remove both from Render and redeploy.
+      - key: EVALORA_ADMIN_EMAIL
+        sync: false
+      - key: EVALORA_ADMIN_PASSWORD
+        sync: false
       # Initial production HR recovery/bootstrap account. Optional; leave unset
       # when an HR account already exists. Never reuse local credentials.
       - key: EVALORA_PRODUCTION_HR_EMAIL

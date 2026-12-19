@@ -1,3 +1,4 @@
+import { formatTimestamp } from '../../utils/formatTimestamp.js'
 import { useCallback, useMemo, useState } from 'react'
 import { getApiErrorMessage } from '../../api/axiosInstance.js'
 import {
@@ -35,14 +36,6 @@ const EMAIL_STATUS_LABELS = {
   FAILED: 'Email failed',
   SKIPPED_DISABLED: 'Email skipped (disabled)',
   CANCELLED: 'Email cancelled',
-}
-
-function formatDateTime(value) {
-  if (!value) {
-    return '—'
-  }
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString()
 }
 
 function statusTone(status) {
@@ -159,11 +152,10 @@ export default function HrAccessRequestsPage() {
     <section aria-labelledby="hr-access-title">
       <div className="management-page-heading">
         <div>
-          <p className="dashboard-eyebrow">HR workspace</p>
+          <p className="dashboard-eyebrow">Global admin</p>
           <h1 id="hr-access-title">HR access requests</h1>
           <p className="management-subtitle">
-            Review verified HR registration requests. Approving a request creates an
-            enabled HR account and employee profile for the applicant.
+            Check the applicant’s email and company before granting access.
           </p>
         </div>
         <button
@@ -177,6 +169,13 @@ export default function HrAccessRequestsPage() {
         </button>
       </div>
 
+      {data && !error && (
+        <div className="summary-strip review-summary">
+          <span><Icon name="clock" size={21} /><b>{counts.PENDING_APPROVAL || 0}</b> To review</span>
+          <span><Icon name="checkCircle" size={21} /><b>{counts.APPROVED || 0}</b> Approved</span>
+          <span><Icon name="close" size={21} /><b>{counts.REJECTED || 0}</b> Rejected</span>
+        </div>
+      )}
       {successMessage && (
         <p className="management-message management-success" role="status">{successMessage}</p>
       )}
@@ -192,7 +191,7 @@ export default function HrAccessRequestsPage() {
             type="search"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search by name, email or organization"
+            placeholder="Name, email or company"
             aria-label="Search requests"
           />
         </label>
@@ -266,10 +265,10 @@ export default function HrAccessRequestsPage() {
                               )}
                             </div>
                           </td>
-                          <td>{formatDateTime(request.createdAt)}</td>
+                          <td>{formatTimestamp(request.createdAt)}</td>
                           <td>
                             {request.emailVerifiedAt
-                              ? formatDateTime(request.emailVerifiedAt)
+                              ? formatTimestamp(request.emailVerifiedAt)
                               : 'Not verified'}
                           </td>
                           <td>
@@ -294,7 +293,7 @@ export default function HrAccessRequestsPage() {
                               <span className="table-muted-note">Awaiting email verification</span>
                             ) : (
                               <div className="table-primary-cell">
-                                <span>{formatDateTime(request.reviewedAt)}</span>
+                                <span>{request.reviewedAt ? "Reviewed · " + formatTimestamp(request.reviewedAt) : "—"}</span>
                                 {request.rejectionReason && (
                                   <span className="table-muted-note">
                                     Reason: {request.rejectionReason}
@@ -324,13 +323,18 @@ export default function HrAccessRequestsPage() {
       {dialog?.type === 'approve' && (
         <Modal
           title="Approve HR access request"
-          description={`Approve ${dialog.request.fullName} (${dialog.request.workEmail})? This creates an enabled HR account and employee profile.`}
+          description={`Approve ${dialog.request.fullName} (${dialog.request.workEmail})? Please verify their authority to manage this company.`}
           confirmLabel="Approve request"
           busyLabel="Approving..."
           busy={working}
           onConfirm={confirmApprove}
           onCancel={closeDialog}
         >
+          <div className="auth-notice">
+            <strong>{dialog.request.matchingCompany ? 'Join existing company' : 'Create company'}</strong>
+            <p>{dialog.request.matchingCompany || dialog.request.organizationName}</p>
+            {dialog.request.matchingCompany && <p>This grants access to the company’s existing employee and performance records.</p>}
+          </div>
           <label className="modal-field" htmlFor="approvalEmployeeCode">
             Employee code (optional)
             <input
@@ -366,7 +370,7 @@ export default function HrAccessRequestsPage() {
               onChange={(event) => setRejectReason(event.target.value)}
               maxLength={500}
               rows={3}
-              placeholder="Shared only with HR administrators"
+              placeholder="Private review note"
             />
           </label>
           {dialogError && <p className="form-message" role="alert">{dialogError}</p>}

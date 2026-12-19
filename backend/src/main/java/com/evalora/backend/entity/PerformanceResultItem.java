@@ -22,13 +22,14 @@ import java.math.BigDecimal;
  * a cycle or an employee profile is edited later.
  */
 @Entity
+@org.hibernate.annotations.Filter(name="workspace")
 @Table(name = "performance_result_items",
         uniqueConstraints = @UniqueConstraint(name = "uq_result_item",
                 columnNames = { "result_id", "employee_kpi_id" }))
 @Getter
 @Setter
 @NoArgsConstructor
-public class PerformanceResultItem extends BaseEntity {
+public class PerformanceResultItem extends CompanyRecord {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "result_id", nullable = false)

@@ -13,6 +13,7 @@ import ForgotPasswordPage from './pages/auth/ForgotPasswordPage.jsx'
 import HrRegisterPage from './pages/auth/HrRegisterPage.jsx'
 import HrVerifyEmailPage from './pages/auth/HrVerifyEmailPage.jsx'
 import ResetPasswordPage from './pages/auth/ResetPasswordPage.jsx'
+import Accounts from './pages/hr-access/Accounts.jsx'
 import HrAccessRequestsPage from './pages/hr-access/HrAccessRequestsPage.jsx'
 import HrResultBrowsePage from './pages/results/HrResultBrowsePage.jsx'
 import EmployeeDashboardPage from './pages/dashboard/EmployeeDashboardPage.jsx'
@@ -145,8 +146,12 @@ export function AppRoutes() {
         element={<RoleDashboardRoute role="HR"><HrDashboardPage /></RoleDashboardRoute>}
       />
       <Route
-        path="/hr/access-requests"
-        element={<RoleDashboardRoute role="HR"><HrAccessRequestsPage /></RoleDashboardRoute>}
+        path="/admin/accounts"
+        element={<RoleDashboardRoute role="ADMIN"><Accounts /></RoleDashboardRoute>}
+      />
+      <Route
+        path="/admin/dashboard"
+        element={<RoleDashboardRoute role="ADMIN"><HrAccessRequestsPage /></RoleDashboardRoute>}
       />
       <Route
         path="/hr/assessments"

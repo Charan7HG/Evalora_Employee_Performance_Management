@@ -51,10 +51,7 @@ export default function ActivateAccountPage() {
     return (
       <main className="auth-page">
         <section className="auth-card" aria-labelledby="activation-title">
-          <div className="auth-brand">
-            <div className="brand-mark" aria-hidden="true">E</div>
-            <span className="auth-brand-name">Evalora</span>
-          </div>
+          <div className="evalora-logo" role="img" aria-label="Evalora" />
           <p className="eyebrow">ACCOUNT ACTIVATION</p>
           <h1 id="activation-title">Activation link needed</h1>
           <p role="alert">{MISSING_TOKEN_MESSAGE}</p>
@@ -68,10 +65,7 @@ export default function ActivateAccountPage() {
     return (
       <main className="auth-page">
         <section className="auth-card" aria-labelledby="activation-title">
-          <div className="auth-brand">
-            <div className="brand-mark" aria-hidden="true">E</div>
-            <span className="auth-brand-name">Evalora</span>
-          </div>
+          <div className="evalora-logo" role="img" aria-label="Evalora" />
           <p className="eyebrow">ACCOUNT ACTIVATION</p>
           <h1 id="activation-title">Account activated</h1>
           <p role="status">{message}</p>
@@ -85,10 +79,7 @@ export default function ActivateAccountPage() {
     return (
       <main className="auth-page">
         <section className="auth-card" aria-labelledby="activation-title">
-          <div className="auth-brand">
-            <div className="brand-mark" aria-hidden="true">E</div>
-            <span className="auth-brand-name">Evalora</span>
-          </div>
+          <div className="evalora-logo" role="img" aria-label="Evalora" />
           <p className="eyebrow">ACCOUNT ACTIVATION</p>
           <h1 id="activation-title">Activation failed</h1>
           <p role="alert">{message}</p>
@@ -102,7 +93,7 @@ export default function ActivateAccountPage() {
   return (
     <main className="auth-page">
       <section className="auth-card" aria-labelledby="activation-title">
-        <div className="brand-mark" aria-hidden="true">E</div>
+        <div className="evalora-logo" role="img" aria-label="Evalora" />
         <p className="eyebrow">ACCOUNT ACTIVATION</p>
         <h1 id="activation-title">Set your password</h1>
         <p className="intro">Choose a password to finish activating your Evalora account.</p>

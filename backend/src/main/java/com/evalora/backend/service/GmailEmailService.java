@@ -15,10 +15,10 @@ import org.springframework.stereotype.Service;
 import java.nio.charset.StandardCharsets;
 
 /**
- * Gmail SMTP delivery for production.
+ * JavaMail SMTP delivery for Gmail and other authenticated relays.
  *
- * <p>Active only when the {@code gmail} profile is enabled and the E2E capture
- * profile is not ({@code gmail & !e2e-capture}). The SMTP connection settings
+ * <p>Active when either the {@code gmail} or {@code smtp} profile is enabled and the E2E capture
+ * profile is not ({@code (gmail | smtp) & !e2e-capture}). The SMTP connection settings
  * live in {@code application.properties} and are read from
  * {@code EVALORA_SMTP_*} environment variables, so no credential is compiled
  * into the application.</p>
@@ -28,7 +28,7 @@ import java.nio.charset.StandardCharsets;
  * instead of silently reporting success.</p>
  */
 @Service
-@Profile("gmail & !e2e-capture")
+@Profile("(gmail | smtp) & !e2e-capture")
 public class GmailEmailService implements EmailService {
 
     private static final Logger log = LoggerFactory.getLogger(GmailEmailService.class);
@@ -153,5 +153,9 @@ public class GmailEmailService implements EmailService {
             // retained for local debugging but never logged by the callers.
             throw new EmailDeliveryException("Gmail SMTP delivery failed.", ex);
         }
+    }
+    @Override
+    public void sendRejection(String email, String name) {
+        if (isEmailEnabled()) send(email, name, "Evalora HR access decision", "<p>" + REJECTION + "</p>", REJECTION);
     }
 }

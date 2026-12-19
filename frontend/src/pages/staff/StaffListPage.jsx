@@ -130,7 +130,7 @@ export default function StaffListPage({
           : (
             <>
               <div className="staff-table-wrap">
-                <table className="staff-table">
+                <table className="staff-table record-table">
                   <thead>
                     <tr>
                       <th scope="col">Employee code</th>
@@ -146,14 +146,16 @@ export default function StaffListPage({
                   <tbody>
                     {visibleItems.map((staff) => (
                     <tr key={staff.id}>
-                      <td>{staff.employeeCode}</td>
-                      <td>{staff.fullName}</td>
-                      <td>{staff.email}</td>
-                      <td>{staff.department || '—'}</td>
-                      <td>{staff.designation || '—'}</td>
-                      {resource === 'employees' && <td>{staff.managerName || 'Unassigned'}</td>}
-                      <td><span className={`status-pill status-${staff.status.toLowerCase()}`}>{staff.status}</span></td>
-                      <td>
+                      <td data-label="Employee code">{staff.employeeCode}</td>
+                      <td data-label="Full name">{staff.fullName}</td>
+                      <td data-label="Email">{staff.email}</td>
+                      <td data-label="Department">{staff.department || '—'}</td>
+                      <td data-label="Designation">{staff.designation || '—'}</td>
+                      {resource === 'employees' && <td data-label="Manager">{staff.managerName || 'Unassigned'}</td>}
+                      <td data-label="Status">{staff.status === 'ACTIVE' && staff.accountEnabled === false
+                        ? <span className="status-pill status-pending_approval">Activation pending</span>
+                        : <span className={`status-pill status-${staff.status.toLowerCase()}`}>{staff.status}</span>}</td>
+                      <td data-label="Actions">
                         <div className="table-actions">
                           <Link to={`${basePath}/${staff.id}`}>View</Link>
                           <Link to={`${basePath}/${staff.id}/edit`}>Edit</Link>

@@ -1,3 +1,4 @@
+import { formatTimestamp } from '../../utils/formatTimestamp.js'
 import { useCallback } from 'react'
 import { Link } from 'react-router-dom'
 import { getManagerAssessmentQueue } from '../../api/managerAssessmentApi.js'
@@ -52,7 +53,7 @@ export default function ManagerAssessmentListPage() {
                 <div><dt>Performance cycle</dt><dd>{assignment.cycleName}</dd></div>
                 <div><dt>Assignment status</dt><dd>{formatStatus(assignment.assignmentStatus)}</dd></div>
                 {assignment.selfSubmittedAt && (
-                  <div><dt>Self-assessment submitted</dt><dd>{assignment.selfSubmittedAt}</dd></div>
+                  <div><dt>Self-assessment submitted</dt><dd>{formatTimestamp(assignment.selfSubmittedAt)}</dd></div>
                 )}
               </dl>
               <p className="manager-assessment-date-note">

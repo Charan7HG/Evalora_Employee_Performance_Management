@@ -1,3 +1,4 @@
+import Wave from '../../components/Wave.jsx'
 import { Link } from 'react-router-dom'
 import { getHrDashboard } from '../../api/dashboardApi.js'
 import DashboardGreeting from '../../components/DashboardGreeting.jsx'
@@ -13,7 +14,7 @@ const statistics = [
   { label: 'Active employees', field: 'totalActiveEmployees', path: '/hr/employees', icon: 'users', tone: 'indigo' },
   { label: 'Active managers', field: 'totalActiveManagers', path: '/hr/managers', icon: 'userCheck', tone: 'sky' },
   { label: 'Performance cycles', field: 'totalPerformanceCycles', path: '/hr/cycles', icon: 'calendar', tone: 'violet' },
-  { label: 'Published cycles', field: 'totalPublishedCycles', path: '/hr/cycles', icon: 'checkCircle', tone: 'emerald' },
+  { label: 'Published cycles', field: 'totalPublishedCycles', path: '/hr/cycles?status=PUBLISHED', icon: 'checkCircle', tone: 'emerald' },
   { label: 'Awaiting self-assessment', field: 'employeesAwaitingSelfAssessment', path: '/hr/assessment-status/self-assessment-pending', icon: 'clock', tone: 'amber' },
   { label: 'Pending manager reviews', field: 'employeesAwaitingManagerReview', path: '/hr/assessment-status/manager-review-pending', icon: 'clipboard', tone: 'amber' },
   { label: 'Pending HR reviews', field: 'employeesAwaitingHrReview', path: '/hr/assessment-status/hr-review-pending', icon: 'shield', tone: 'rose' },
@@ -28,7 +29,7 @@ function StatisticCard({ label, value, path, icon, tone }) {
         <span className={`statistic-icon tone-${tone}`} aria-hidden="true">
           <Icon name={icon} size={20} />
         </span>
-        {path && <span className="statistic-card-action" aria-hidden="true">Open →</span>}
+        {path && <span className="statistic-card-action" aria-hidden="true"><Icon name="arrowRight" size={17} /></span>}
       </div>
       <p className="statistic-value">{value}</p>
       <h2>{label}</h2>
@@ -51,15 +52,18 @@ export default function HrDashboardPage() {
 
   return (
     <section aria-labelledby="dashboard-title">
-      <p className="dashboard-eyebrow">HR workspace</p>
-      <DashboardGreeting />
-      <h1 id="dashboard-title">Dashboard</h1>
-      <p className="dashboard-intro">Organization-wide performance activity.</p>
+      <header className="welcome-panel">
+        <Wave />
+        <p className="dashboard-eyebrow">HR workspace</p>
+        <DashboardGreeting />
+        <h1 id="dashboard-title">Dashboard</h1>
+        <p className="dashboard-intro">Organization-wide performance activity.</p>
+      </header>
       <DashboardRequestState error={error} isLoading={isLoading} onRetry={retry} />
       {data && !error && (
         <div className="statistics-grid">
-          {statistics.map(({ label, field, path }) => (
-            <StatisticCard key={field} label={label} value={data[field]} path={path} />
+          {statistics.map(({ field, ...stat }) => (
+            <StatisticCard key={field} {...stat} value={data[field]} />
           ))}
         </div>
       )}

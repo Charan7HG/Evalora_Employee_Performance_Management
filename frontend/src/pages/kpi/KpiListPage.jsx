@@ -144,7 +144,7 @@ export default function KpiListPage() {
           : (
             <>
               <div className="staff-table-wrap">
-                <table className="staff-table kpi-table">
+                <table className="staff-table record-table kpi-table">
                   <thead>
                     <tr>
                       <th scope="col">Name</th>
@@ -159,17 +159,17 @@ export default function KpiListPage() {
                   <tbody>
                     {visibleItems.map((kpi) => (
                     <tr key={kpi.id}>
-                      <td>{kpi.name}</td>
-                      <td>{kpi.category || '—'}</td>
-                      <td>{kpi.kpiType === 'HR' ? 'HR assessed' : 'Manager assessed'}</td>
-                      <td className="kpi-description-cell">{kpi.description || '—'}</td>
-                      <td>{formatWeightage(kpi.defaultWeightage)}</td>
-                      <td>
+                      <td data-label="Name">{kpi.name}</td>
+                      <td data-label="Category">{kpi.category || '—'}</td>
+                      <td data-label="Assessment">{kpi.kpiType === 'HR' ? 'HR assessed' : 'Manager assessed'}</td>
+                      <td data-label="Description" className="kpi-description-cell">{kpi.description || '—'}</td>
+                      <td data-label="Default weightage">{formatWeightage(kpi.defaultWeightage)}</td>
+                      <td data-label="Status">
                         <span className={`status-pill status-${kpi.active ? 'active' : 'inactive'}`}>
                           {kpi.active ? 'Active' : 'Inactive'}
                         </span>
                       </td>
-                      <td>
+                      <td data-label="Actions">
                         <div className="table-actions">
                           <Link to={`/hr/kpis/${kpi.id}`}>View</Link>
                           <Link to={`/hr/kpis/${kpi.id}/edit`}>Edit</Link>

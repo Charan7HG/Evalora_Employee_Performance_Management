@@ -24,11 +24,12 @@ import java.time.OffsetDateTime;
  * <p>This is not the appraisal assignment - see {@link EmployeeAssignment}.</p>
  */
 @Entity
+@org.hibernate.annotations.Filter(name="workspace")
 @Table(name = "employee_manager_assignments")
 @Getter
 @Setter
 @NoArgsConstructor
-public class EmployeeManagerAssignment extends BaseEntity {
+public class EmployeeManagerAssignment extends CompanyRecord {
 
     /** The employee whose reporting line this row records. */
     @ManyToOne(fetch = FetchType.LAZY, optional = false)

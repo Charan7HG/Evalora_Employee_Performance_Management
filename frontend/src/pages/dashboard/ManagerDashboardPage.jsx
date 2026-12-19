@@ -1,3 +1,4 @@
+import Wave from '../../components/Wave.jsx'
 import { Link } from 'react-router-dom'
 import { getManagerDashboard } from '../../api/dashboardApi.js'
 import DashboardGreeting from '../../components/DashboardGreeting.jsx'
@@ -30,7 +31,7 @@ function StatisticCard({ label, value, path, icon, tone }) {
         <span className={`statistic-icon tone-${tone}`} aria-hidden="true">
           <Icon name={icon} size={20} />
         </span>
-        {path && <span className="statistic-card-action" aria-hidden="true">Open →</span>}
+        {path && <span className="statistic-card-action" aria-hidden="true"><Icon name="arrowRight" size={17} /></span>}
       </div>
       <p className="statistic-value">{value}</p>
       <h2>{label}</h2>
@@ -53,15 +54,18 @@ export default function ManagerDashboardPage() {
 
   return (
     <section aria-labelledby="dashboard-title">
-      <p className="dashboard-eyebrow">Manager workspace</p>
-      <DashboardGreeting />
-      <h1 id="dashboard-title">Dashboard</h1>
-      <p className="dashboard-intro">Your current team and assessment workload.</p>
+      <header className="welcome-panel">
+        <Wave />
+        <p className="dashboard-eyebrow">Manager workspace</p>
+        <DashboardGreeting />
+        <h1 id="dashboard-title">Dashboard</h1>
+        <p className="dashboard-intro">Your current team and assessment workload.</p>
+      </header>
       <DashboardRequestState error={error} isLoading={isLoading} onRetry={retry} />
       {data && !error && (
         <div className="statistics-grid">
-          {statistics.map(({ label, field, path }) => (
-            <StatisticCard key={field} label={label} value={data[field]} path={path} />
+          {statistics.map(({ field, ...stat }) => (
+            <StatisticCard key={field} {...stat} value={data[field]} />
           ))}
         </div>
       )}

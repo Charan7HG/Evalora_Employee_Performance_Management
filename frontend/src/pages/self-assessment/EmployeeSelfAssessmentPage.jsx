@@ -1,3 +1,4 @@
+import { formatTimestamp } from '../../utils/formatTimestamp.js'
 import { useCallback, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { getApiErrorMessage } from '../../api/axiosInstance.js'
@@ -154,7 +155,7 @@ function AssessmentForm({ assessment, onRefresh }) {
       )}
       <div className="self-assessment-status">
         <span>Assignment status: <strong>{formatStatus(assignmentStatus)}</strong></span>
-        {submittedAt && <span>Submitted: {submittedAt}</span>}
+        {submittedAt && <span>Submitted: {formatTimestamp(submittedAt)}</span>}
         <span>Ratings completed: {ratedCount} of {assessment.kpis.length}</span>
       </div>
       <p className="self-assessment-reference-note">

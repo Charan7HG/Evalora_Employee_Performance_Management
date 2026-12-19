@@ -31,11 +31,12 @@ import java.time.OffsetDateTime;
  * is the last line of defence, not the only one.</p>
  */
 @Entity
+@org.hibernate.annotations.Filter(name="workspace")
 @Table(name = "users")
 @Getter
 @Setter
 @NoArgsConstructor
-public class User extends BaseEntity {
+public class User extends CompanyRecord {
 
     @Column(name = "email", nullable = false, length = 255)
     private String email;

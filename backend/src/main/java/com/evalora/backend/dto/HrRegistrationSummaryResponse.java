@@ -3,7 +3,7 @@ package com.evalora.backend.dto;
 import java.time.OffsetDateTime;
 
 /**
- * Safe HR-facing view of a registration request. Never includes the password
+ * Safe admin-facing view of a registration request. Never includes the password
  * hash or the verification token hash.
  */
 public record HrRegistrationSummaryResponse(
@@ -16,5 +16,6 @@ public record HrRegistrationSummaryResponse(
         OffsetDateTime createdAt,
         OffsetDateTime reviewedAt,
         String rejectionReason,
-        String emailDeliveryStatus) {
+        String emailDeliveryStatus,
+        String matchingCompany) {
 }

@@ -145,7 +145,7 @@ final class EmailTemplates {
                                         <h1 style="margin:0 0 16px;font-size:22px;color:#111827;">Verify your work email</h1>
                                         <p style="margin:0 0 12px;font-size:16px;">Hello {{name}},</p>
                                         <p style="margin:0 0 12px;font-size:16px;">We received a request to create an Evalora HR account{{organization}} for this email address.</p>
-                                        <p style="margin:0 0 12px;font-size:16px;">Confirm your email address to continue. After verification, an existing HR administrator must approve your request before your account is created.</p>
+                                        <p style="margin:0 0 12px;font-size:16px;">Confirm your email address to continue. After verification, the platform administrator must approve your request before your account is created.</p>
                                         <p style="margin:0 0 12px;font-size:16px;">This verification link expires in 24 hours and can be used once.</p>
                                         <p style="margin:24px 0;">
                                             <a href="{{url}}" style="background-color:#4f46e5;color:#ffffff;padding:12px 24px;text-decoration:none;border-radius:6px;font-weight:bold;display:inline-block;">Verify my email</a>
@@ -174,7 +174,7 @@ final class EmailTemplates {
 
             Hello {{name}},
             We received a request to create an Evalora HR account{{organization}} for this email address.
-            Confirm your email address to continue. After verification, an existing HR administrator must approve your request before your account is created.
+            Confirm your email address to continue. After verification, the platform administrator must approve your request before your account is created.
 
             Open this link to verify your email:
             {{url}}
@@ -204,7 +204,7 @@ final class EmailTemplates {
                                     <td>
                                         <h1 style="margin:0 0 16px;font-size:22px;color:#111827;">Your HR account is approved</h1>
                                         <p style="margin:0 0 12px;font-size:16px;">Hello {{name}},</p>
-                                        <p style="margin:0 0 12px;font-size:16px;">An Evalora HR administrator reviewed and approved your registration. Your HR account is now active.</p>
+                                        <p style="margin:0 0 12px;font-size:16px;">The Evalora platform administrator reviewed and approved your registration. Your HR account is now active.</p>
                                         <p style="margin:0 0 12px;font-size:16px;">Sign in with the email address and password you chose during registration.</p>
                                         <p style="margin:24px 0;">
                                             <a href="{{url}}" style="background-color:#4f46e5;color:#ffffff;padding:12px 24px;text-decoration:none;border-radius:6px;font-weight:bold;display:inline-block;">Sign in to Evalora</a>
@@ -231,7 +231,7 @@ final class EmailTemplates {
             Your HR account is approved
 
             Hello {{name}},
-            An Evalora HR administrator reviewed and approved your registration. Your HR account is now active.
+            The Evalora platform administrator reviewed and approved your registration. Your HR account is now active.
             Sign in with the email address and password you chose during registration.
 
             Open this link to sign in:

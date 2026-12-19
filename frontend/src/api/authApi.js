@@ -63,3 +63,7 @@ export async function devResetPassword({ newPassword, confirmPassword }) {
   })
   return response.data
 }
+export async function resendStaffActivation(profileId) {
+  const { data } = await apiClient.patch('/auth/hr/employees/' + profileId + '/resend-activation')
+  return data
+}

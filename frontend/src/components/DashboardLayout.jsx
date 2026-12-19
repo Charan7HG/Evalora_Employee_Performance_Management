@@ -5,6 +5,7 @@ import { dashboardPathForRole } from '../utils/roles.js'
 import Icon from './Icon.jsx'
 
 const ROLE_LABELS = {
+  ADMIN: 'Global admin',
   HR: 'HR workspace',
   MANAGER: 'Manager workspace',
   EMPLOYEE: 'Employee workspace',
@@ -55,11 +56,16 @@ export default function DashboardLayout({ children }) {
     return undefined
   }, [isNavOpen])
 
+  const isAdmin = user.role === 'ADMIN'
   const navigation = [
-    { label: 'Dashboard', path: dashboardPath, icon: 'dashboard' },
+    {
+      label: isAdmin ? 'Access requests' : 'Dashboard',
+      path: dashboardPath,
+      icon: isAdmin ? 'inbox' : 'dashboard',
+    },
+    ...(isAdmin ? [{ label: 'HR accounts', path: '/admin/accounts', icon: 'users' }] : []),
     ...(user.role === 'HR'
       ? [
-          { label: 'HR access requests', path: '/hr/access-requests', icon: 'userPlus' },
           { label: 'Employees', path: '/hr/employees', icon: 'users' },
           { label: 'Managers', path: '/hr/managers', icon: 'userCheck' },
           { label: 'KPIs', path: '/hr/kpis', icon: 'target' },
@@ -75,6 +81,7 @@ export default function DashboardLayout({ children }) {
           ]
         : user.role === 'MANAGER'
           ? [
+              { label: 'My team', path: '/manager/direct-reports', icon: 'users' },
               { label: 'Assessments', path: '/manager/assessments', icon: 'clipboard' },
               { label: 'Results', path: '/manager/results', icon: 'award' },
             ]
@@ -108,9 +115,8 @@ export default function DashboardLayout({ children }) {
         inert={sidebarHidden ? true : undefined}
       >
         <div className="sidebar-brand-row">
-          <Link className="wordmark" to={dashboardPath}>
-            <span className="wordmark-mark" aria-hidden="true">E</span>
-            <span>Evalora</span>
+          <Link className="wordmark" to={dashboardPath} aria-label="Evalora home" onClick={() => setNavOpenForPath(null)}>
+            <span className="evalora-logo" role="img" aria-label="Evalora" />
           </Link>
           <button
             ref={closeButtonRef}
@@ -127,9 +133,10 @@ export default function DashboardLayout({ children }) {
           {navigation.map(({ label, path, icon }) => (
             <NavLink
               className={({ isActive }) => `dashboard-nav-link${isActive ? ' dashboard-nav-link-active' : ''}`}
+              onClick={() => setNavOpenForPath(null)}
               key={path}
               to={path}
-              end={path === dashboardPath}
+              end={path === dashboardPath || path === '/hr/results'}
             >
               <Icon name={icon} size={18} className="dashboard-nav-icon" />
               <span>{label}</span>
@@ -153,7 +160,7 @@ export default function DashboardLayout({ children }) {
           onClick={() => setNavOpenForPath(null)}
         />
       )}
-      <div className="dashboard-main">
+      <div className="dashboard-main" inert={isMobile && isNavOpen ? true : undefined}>
         <header className="dashboard-header">
           <div className="header-left">
             <button
@@ -167,13 +174,19 @@ export default function DashboardLayout({ children }) {
             >
               <Icon name="menu" size={20} />
             </button>
+            <span className="evalora-logo mobile-logo" aria-hidden="true" />
             <span className="header-role-label">{ROLE_LABELS[user.role] || 'Workspace'}</span>
           </div>
           <div className="account-summary">
             <span className="account-email">{user.email}</span>
             <span className="role-badge">{user.role}</span>
           </div>
-          <button className="secondary-button logout-button" onClick={signOut} type="button">
+          <button
+            className="secondary-button logout-button"
+            type="button"
+            aria-label="Sign out"
+            onClick={signOut}
+          >
             <Icon name="logout" size={16} />
             <span>Sign out</span>
           </button>

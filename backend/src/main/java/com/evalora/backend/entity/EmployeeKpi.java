@@ -26,13 +26,14 @@ import java.math.BigDecimal;
  * The kpi_id reference is kept only for traceability.
  */
 @Entity
+@org.hibernate.annotations.Filter(name="workspace")
 @Table(name = "employee_kpis",
         uniqueConstraints = @UniqueConstraint(name = "uq_employee_kpi",
                 columnNames = { "assignment_id", "kpi_id" }))
 @Getter
 @Setter
 @NoArgsConstructor
-public class EmployeeKpi extends BaseEntity {
+public class EmployeeKpi extends CompanyRecord {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "assignment_id", nullable = false)

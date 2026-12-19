@@ -1,3 +1,4 @@
+import { formatTimestamp } from '../../utils/formatTimestamp.js'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import { cancelDialog, confirmDialog, dialogText } from '../../test/dialogHelpers.js'
 import userEvent from '@testing-library/user-event'
@@ -307,7 +308,7 @@ describe('HR performance results', () => {
     expect(await screen.findByText(/Performance result published/i)).toBeTruthy()
     expect(resultApi.publishHrResult).toHaveBeenCalledWith(51)
     expect(screen.queryByRole('button', { name: 'Publish result' })).toBeNull()
-    expect(screen.getByText('2026-11-03T09:00:00Z')).toBeTruthy()
+    expect(screen.getByText(formatTimestamp('2026-11-03T09:00:00Z'))).toBeTruthy()
     await waitFor(() => expect(resultApi.getHrResult).toHaveBeenCalledTimes(2))
   })
 

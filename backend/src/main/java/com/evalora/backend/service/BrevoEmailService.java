@@ -27,7 +27,7 @@ import java.util.Map;
  * when Brevo rejected the request.</p>
  */
 @Service
-@Profile("!gmail & !e2e-capture")
+@Profile("!gmail & !smtp & !e2e-capture")
 public class BrevoEmailService implements EmailService {
 
     private final EmailSettings settings;
@@ -166,5 +166,9 @@ public class BrevoEmailService implements EmailService {
                     "Brevo email delivery failed.", ex
             );
         }
+    }
+    @Override
+    public void sendRejection(String email, String name) {
+        if (isEmailEnabled()) send(email, name, "Evalora HR access decision", "<p>" + REJECTION + "</p>", REJECTION);
     }
 }

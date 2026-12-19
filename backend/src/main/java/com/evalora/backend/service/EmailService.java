@@ -1,6 +1,9 @@
 package com.evalora.backend.service;
 
 public interface EmailService {
+    String REJECTION = "Your Evalora HR access request was declined. Contact your company if you believe this was a mistake.";
+    void sendRejection(String email, String name);
+
 
     boolean isEmailEnabled();
 
@@ -18,7 +21,7 @@ public interface EmailService {
                                       String verificationUrl, String organizationName);
 
     /**
-     * Sends the notification that an existing HR administrator approved the
+     * Sends the notification that the platform administrator approved the
      * registration and the HR account is ready to use.
      */
     void sendHrRegistrationApprovedEmail(String recipientEmail, String recipientName,

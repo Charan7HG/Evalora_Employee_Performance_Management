@@ -1,3 +1,4 @@
+import { formatTimestamp } from '../../utils/formatTimestamp.js'
 import { useCallback } from 'react'
 import { Link } from 'react-router-dom'
 import { getHrAssessmentQueue } from '../../api/hrAssessmentApi.js'
@@ -63,7 +64,7 @@ export default function HrAssessmentListPage() {
                 <div><dt>Performance cycle</dt><dd>{assignment.cycleName}</dd></div>
                 <div><dt>Assignment status</dt><dd>{formatStatus(assignment.assignmentStatus)}</dd></div>
                 {assignment.managerSubmittedAt && (
-                  <div><dt>Manager submitted</dt><dd>{assignment.managerSubmittedAt}</dd></div>
+                  <div><dt>Manager submitted</dt><dd>{formatTimestamp(assignment.managerSubmittedAt)}</dd></div>
                 )}
               </dl>
               {assignment.assignmentStatus === 'HR_REVIEW_PENDING' && (

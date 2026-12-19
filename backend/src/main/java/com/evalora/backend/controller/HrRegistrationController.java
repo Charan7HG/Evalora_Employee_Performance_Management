@@ -40,12 +40,12 @@ import java.time.ZoneOffset;
 import java.util.List;
 
 /**
- * Public HR registration endpoints and HR-only review endpoints.
+ * Public HR registration endpoints and ADMIN-only review endpoints.
  *
  * <p>The public endpoints live under {@code /api/auth/hr-registration/**} and
  * are explicitly permitted in {@code SecurityConfig} for POST only. The review
- * endpoints live under {@code /api/hr/hr-registrations/**}, which is already
- * restricted to {@code ROLE_HR}.</p>
+ * endpoints live under {@code /api/admin/hr-registrations/**}, which is already
+ * restricted to {@code ROLE_ADMIN}.</p>
  */
 @RestController
 @RequestMapping("/api")
@@ -95,13 +95,13 @@ public class HrRegistrationController {
 
     // -------------------------------------------------------------- HR review
 
-    @GetMapping("/hr/hr-registrations")
+    @GetMapping("/admin/hr-registrations")
     public List<HrRegistrationSummaryResponse> list(
             @RequestParam(required = false) HrRegistrationStatus status) {
         return registrationService.list(status);
     }
 
-    @PostMapping("/hr/hr-registrations/{registrationId}/approve")
+    @PostMapping("/admin/hr-registrations/{registrationId}/approve")
     public HrRegistrationSummaryResponse approve(
             @PathVariable Long registrationId,
             @Valid @RequestBody(required = false) ApproveHrRegistrationRequest request,
@@ -109,7 +109,7 @@ public class HrRegistrationController {
         return registrationService.approve(registrationId, request, principal.getUserId());
     }
 
-    @PostMapping("/hr/hr-registrations/{registrationId}/reject")
+    @PostMapping("/admin/hr-registrations/{registrationId}/reject")
     public HrRegistrationSummaryResponse reject(
             @PathVariable Long registrationId,
             @Valid @RequestBody(required = false) RejectHrRegistrationRequest request,

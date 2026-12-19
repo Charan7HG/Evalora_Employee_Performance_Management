@@ -1,3 +1,5 @@
+import { resendStaffActivation } from '../../api/authApi.js'
+import { formatTimestamp } from '../../utils/formatTimestamp.js'
 import { useCallback, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { getApiErrorMessage } from '../../api/axiosInstance.js'
@@ -166,6 +168,25 @@ export default function StaffDetailPage({
     && typeof listManagers === 'function'
     && staff?.status === 'ACTIVE'
 
+  function resendActivation() {
+    ask({
+      title: 'Send a new activation link?',
+      message: 'This replaces the previous link for ' + staff.email + '. The new link expires in 24 hours.',
+      confirmLabel: 'Send new link',
+      busyLabel: 'Sending...',
+      onConfirm: async () => {
+        setActionSuccess('')
+        setActionError('')
+        try {
+          await resendStaffActivation(staff.id)
+          setActionSuccess('Activation email sent to ' + staff.email + '.')
+        } catch (requestError) {
+          setActionError(getApiErrorMessage(requestError))
+        }
+      },
+    })
+  }
+
   function changeStatus() {
     if (!staff) {
       return
@@ -216,11 +237,11 @@ export default function StaffDetailPage({
       <div className="management-page-heading">
         <div>
           <p className="dashboard-eyebrow">HR workspace</p>
-          <h1 id="staff-detail-title">{title} details</h1>
+          <h1 id="staff-detail-title">{resource === 'employees' ? 'Employee' : 'Manager'} details</h1>
         </div>
         <Link className="secondary-button button-link" to={basePath}>Back to {title.toLowerCase()}</Link>
       </div>
-      {location.state?.successMessage && (
+      {location.state?.successMessage && !actionSuccess && !actionError && (
         <p className="management-message management-success" role="status">
           {location.state.successMessage}
         </p>
@@ -230,9 +251,20 @@ export default function StaffDetailPage({
       {actionSuccess && <p className="management-message management-success" role="status">{actionSuccess}</p>}
       {staff && !error && !isLoading && (
         <>
+          {staff.status === 'ACTIVE' && staff.accountEnabled === false && (
+            <section className="activation-reminder">
+              <div>
+                <h2>Waiting for activation</h2>
+                <p>{staff.fullName} must use the email link to set a password before signing in.</p>
+              </div>
+              <button type="button" className="secondary-button" onClick={resendActivation}>
+                Resend activation email
+              </button>
+            </section>
+          )}
           <dl className="staff-details">
             {DISPLAY_FIELDS.map(([label, field]) => {
-              const value = staff[field]
+              const value = field.endsWith('At') ? formatTimestamp(staff[field]) : staff[field]
               return (
                 <div key={field}>
                   <dt>{label}</dt>

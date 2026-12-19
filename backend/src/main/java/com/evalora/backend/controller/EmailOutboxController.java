@@ -22,11 +22,11 @@ import java.time.ZoneOffset;
 import java.util.List;
 
 /**
- * HR-only operational endpoints for inspecting and retrying outbound HR
+ * ADMIN-only operational endpoints for inspecting and retrying outbound HR
  * registration emails.
  */
 @RestController
-@RequestMapping("/api/hr/email-outbox")
+@RequestMapping("/api/admin/email-outbox")
 public class EmailOutboxController {
 
     private final EmailOutboxService outboxService;

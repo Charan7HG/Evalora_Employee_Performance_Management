@@ -7,7 +7,7 @@ production environment:
 |---|---|---|
 | Frontend (React/Vite) | Vercel | Static SPA, root directory `frontend` |
 | Backend (Spring Boot API) | Render Web Service (Docker) | Root directory repository root |
-| Database | Neon PostgreSQL (new project) | Flyway runs V1-V9 on first startup |
+| Database | Neon PostgreSQL (new project) | Flyway runs V1-V10 on first startup |
 | Transactional email | Brevo SMTP relay | JavaMailSender + STARTTLS on port 587 |
 
 All secrets stay in the Render/Vercel dashboards. Never commit `.env` files or
@@ -31,8 +31,12 @@ DB_PASSWORD=<password>
 - Use the **direct (non-pooled)** Neon endpoint (`ep-xxx.region.aws.neon.tech`, without `-pooler`) for `DB_URL` on Render when running Flyway migrations at startup. Flyway uses advisory locks and session-level statements that can fail or hang behind PgBouncer transaction pooling.
 - If you later separate migrations from runtime traffic and use a **pooled** endpoint (`ep-xxx-pooler.region.aws.neon.tech`) for application queries, keep `sslmode=require` on both URLs and run Flyway against the direct endpoint as a release step. Do not mix pooled and direct instructions in the same service without specifying which one owns Flyway.
 
-The first backend startup applies `database/migrations/V1` through `V9`. No
-manual SQL is needed, and the migrations are non-destructive.
+The first backend startup applies `database/migrations/V1` through `V10`. No
+manual SQL is needed. V10 creates the `companies` table, adds `company_id`
+scopes to existing business tables, and adds the `ADMIN` role. Existing data is
+assigned to the single `Original workspace` company; review
+[`global-admin.md`](global-admin.md#migration-considerations) before running V10
+against a multi-company legacy database.
 
 ---
 
@@ -78,8 +82,17 @@ provider remains available when the `gmail` profile is not active.
 | `EVALORA_SMTP_USERNAME` | Brevo SMTP login |
 | `EVALORA_SMTP_PASSWORD` | Brevo SMTP key |
 | `EVALORA_MAIL_FROM_ADDRESS` | Verified sender address |
+| `EVALORA_ADMIN_EMAIL` | Sole global ADMIN email for initial provisioning (remove after first login) |
+| `EVALORA_ADMIN_PASSWORD` | Strong password (12+ chars, policy compliant) for the global ADMIN (remove after first login) |
 | `EVALORA_PRODUCTION_HR_EMAIL` | Initial HR admin email (optional recovery path) |
 | `EVALORA_PRODUCTION_HR_PASSWORD` | Strong password satisfying the policy |
+
+`EVALORA_ADMIN_EMAIL` and `EVALORA_ADMIN_PASSWORD` create the single global
+ADMIN account at startup. That account has no company: it reviews HR access
+requests at `/admin/dashboard` and manages HR account access at `/admin/accounts`.
+Remove both settings after the first successful login and redeploy. Startup
+fails fast on incomplete or conflicting admin configuration. See
+[`global-admin.md`](global-admin.md).
 
 `EVALORA_PRODUCTION_HR_PASSWORD` must be at least 8 characters (and at most 72 UTF-8
 bytes) with a letter, a number and a special character. It is BCrypt-hashed and
@@ -95,10 +108,10 @@ Reverse proxy trust: `application-prod.properties` enables
 used for registration rate limiting. Only keep this enabled behind a trusted
 reverse proxy that strips or appends client IPs reliably.
 
-Email outbox operations: HR administrators can inspect outbound registration
+Email outbox operations: the global ADMIN can inspect outbound registration
 email handoff status (`PENDING`, `ACCEPTED`, `FAILED`, `SKIPPED_DISABLED`,
-`CANCELLED`) via `GET /api/hr/email-outbox` and trigger retries with
-`POST /api/hr/email-outbox/{id}/retry`. `ACCEPTED` indicates SMTP/API provider
+`CANCELLED`) via `GET /api/admin/email-outbox` and trigger retries with
+`POST /api/admin/email-outbox/{id}/retry`. `ACCEPTED` indicates SMTP/API provider
 handoff only, not guaranteed inbox delivery.
 
 Health check: `GET https://<service>.onrender.com/actuator/health` returns
@@ -136,15 +149,21 @@ the backend. Emails and CORS will use that origin.
 ## 5. Post-deploy verification
 
 1. `GET /actuator/health` returns `UP`.
-2. Sign in as the initial HR account on the Vercel URL.
+2. Sign in as the global ADMIN account at `/login` (provisioned with
+   `EVALORA_ADMIN_EMAIL` / `EVALORA_ADMIN_PASSWORD`). Keep these credentials
+   private; this account approves or declines HR requests.
 3. `POST /api/auth/hr-registration/register` (or the public **Register as HR**
-   page) sends a verification email through Brevo SMTP.
+   page) sends a verification email through SMTP.
 4. Verifying the email moves the request to `PENDING_APPROVAL`; no account is
    created yet.
-5. As HR, open **HR Access Requests**, approve the request, and confirm the
-   applicant can sign in with the password chosen at registration.
-6. Create a test employee, confirm the activation email link points at the
-   Vercel domain, activate the account, and run one assessment/result flow.
+5. As the global ADMIN, open `/admin/dashboard` (**Access requests**), verify
+   the applicant, approve the request, and confirm the applicant receives the
+   approval email and can sign in with the password chosen at registration.
+   The new company workspace and HR account appear at `/admin/accounts`.
+6. As HR, create a test employee, confirm the activation email link points at
+   the Vercel domain, activate the account, and run one assessment/result flow.
+7. Test **Forgot password** on `/forgot-password`: confirm the OTP email
+   arrives, verify it, set a new password, and confirm the old sessions fail.
 
 ---
 
@@ -155,6 +174,7 @@ the backend. Emails and CORS will use that origin.
 - [ ] `JWT_SECRET` and `EVALORA_OTP_PEPPER` are unique random values.
 - [ ] `EVALORA_CORS_ALLOWED_ORIGINS` lists only explicit HTTPS origins (no `*`).
 - [ ] `SPRING_PROFILES_ACTIVE=prod,gmail` keeps dev bootstrap/reset beans off (no default profile exists).
+- [ ] `EVALORA_ADMIN_EMAIL` and `EVALORA_ADMIN_PASSWORD` are removed after first admin login.
 - [ ] Both `EVALORA_PRODUCTION_HR_EMAIL` and `EVALORA_PRODUCTION_HR_PASSWORD` are removed after first account creation.
 - [ ] `DB_URL` uses the Neon direct (non-pooled) host with `sslmode=require` while Flyway runs at startup.
 - [ ] Vercel security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, HSTS, CSP) are active in `frontend/vercel.json`.

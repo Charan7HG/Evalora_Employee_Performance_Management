@@ -1,3 +1,4 @@
+import { formatTimestamp } from '../utils/formatTimestamp.js'
 import { Link } from 'react-router-dom'
 import Icon from './Icon.jsx'
 import Pagination from './Pagination.jsx'
@@ -55,7 +56,7 @@ export default function ResultList({ results, detailBasePath, emptyMessage }) {
                   <dt>Grade</dt>
                   <dd>{result.grade ? formatStatus(result.grade) : 'Not provided'}</dd>
                 </div>
-                <div><dt>Published</dt><dd>{formatValue(result.publishedAt)}</dd></div>
+                <div><dt>Published</dt><dd>{formatValue(formatTimestamp(result.publishedAt))}</dd></div>
               </dl>
               <Link
                 className="primary-link result-card-action"

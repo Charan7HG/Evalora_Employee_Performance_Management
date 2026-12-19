@@ -237,7 +237,11 @@ describe('role-based dashboard routes', () => {
     renderApp('/employee/dashboard')
 
     expect(await screen.findByText('FY 2026')).toBeTruthy()
-    expect(screen.getByText('SELF_ASSESSMENT_PENDING')).toBeTruthy()
+    expect(screen.getByText('Self-assessment pending')).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'View self-assessments' }).getAttribute('href'))
+      .toBe('/employee/self-assessments')
+    expect(screen.getByRole('link', { name: 'View published results' }).getAttribute('href'))
+      .toBe('/employee/results')
     expect(screen.getByText('2026-08-15')).toBeTruthy()
     expect(screen.getByText('FY 2025')).toBeTruthy()
     expect(screen.getByText('4.25')).toBeTruthy()
@@ -332,7 +336,9 @@ describe('role-based dashboard routes', () => {
   })
 
   it('keeps the supported role set and role checks backend-driven', () => {
-    expect(USER_ROLES).toEqual(['HR', 'MANAGER', 'EMPLOYEE'])
+    expect(USER_ROLES).toEqual(['ADMIN', 'HR', 'MANAGER', 'EMPLOYEE'])
+    expect(hasAnyRole(users.HR, ['ADMIN'])).toBe(false)
+    expect(hasAnyRole({ role: 'ADMIN' }, ['HR'])).toBe(false)
     expect(hasAnyRole(users.EMPLOYEE, ['EMPLOYEE'])).toBe(true)
     expect(hasAnyRole(users.EMPLOYEE, ['HR'])).toBe(false)
   })

@@ -15,6 +15,7 @@ vi.mock('../../api/authApi.js', () => ({
   getCurrentUser: vi.fn(),
   logout: vi.fn(),
   changePassword: vi.fn(),
+  resendStaffActivation: vi.fn(),
 }))
 
 vi.mock('../../api/employeeApi.js', () => ({
@@ -167,6 +168,22 @@ describe('HR employee and manager management', () => {
 
     expect(await screen.findByRole('heading', { name: 'Welcome to Evalora' })).toBeTruthy()
     expect(employeeApi.listEmployees).not.toHaveBeenCalled()
+  })
+
+  it('confirms the recipient before replacing a pending activation link', async () => {
+    const user = userEvent.setup()
+    employeeApi.getEmployee.mockResolvedValue({ ...employee, accountEnabled: false })
+    authApi.resendStaffActivation.mockResolvedValue({})
+    renderApp('/hr/employees/21')
+    const button = await screen.findByRole('button', { name: 'Resend activation email' })
+    await user.click(button)
+    expect(dialogText()).toContain(employee.email)
+    await cancelDialog(user)
+    expect(authApi.resendStaffActivation).not.toHaveBeenCalled()
+    await user.click(button)
+    await confirmDialog(user, 'Send new link')
+    expect(authApi.resendStaffActivation).toHaveBeenCalledWith(21)
+    expect((await screen.findByRole('status')).textContent).toContain('Activation email sent')
   })
 
   it('renders employee details from the response without exposing security fields', async () => {

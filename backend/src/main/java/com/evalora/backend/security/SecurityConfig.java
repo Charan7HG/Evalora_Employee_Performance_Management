@@ -76,7 +76,7 @@ public class SecurityConfig {
             "/api/auth/activate-account",
             // Self-service HR registration: public registration, email
             // verification and resend. None of these grant HR privileges;
-            // approval lives under the HR-only /api/hr/hr-registrations path.
+            // approval lives under the ADMIN-only /api/admin/hr-registrations path.
             "/api/auth/hr-registration/register",
             "/api/auth/hr-registration/verify",
             "/api/auth/hr-registration/resend"
@@ -114,6 +114,7 @@ public class SecurityConfig {
                         authorize.requestMatchers(HttpMethod.POST, DEV_RESET_ENDPOINT).permitAll();
                     }
                     authorize.requestMatchers(PUBLIC_ENDPOINTS).permitAll()
+                            .requestMatchers("/api/admin/**").hasRole("ADMIN")
                             .requestMatchers("/api/hr/**").hasRole("HR")
                             // Activation resend/status for staff are HR operations,
                             // even though they live under the auth controller path.

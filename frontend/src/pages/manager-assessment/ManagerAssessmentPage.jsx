@@ -1,3 +1,4 @@
+import { formatTimestamp } from '../../utils/formatTimestamp.js'
 import { useCallback, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { getApiErrorMessage } from '../../api/axiosInstance.js'
@@ -188,7 +189,7 @@ function ManagerAssessmentForm({ assessment, onRefresh }) {
       )}
       <div className="manager-assessment-status">
         <span>Assignment status: <strong>{formatStatus(currentStatus)}</strong></span>
-        {managerSubmittedAt && <span>Manager submission: {managerSubmittedAt}</span>}
+        {managerSubmittedAt && <span>Manager submission: {formatTimestamp(managerSubmittedAt)}</span>}
         <span>Manager ratings completed: {ratedCount} of {entries.length}</span>
       </div>
       <p className="manager-assessment-reference-note">
@@ -316,7 +317,7 @@ export default function ManagerAssessmentPage() {
               <div><dt>Performance cycle</dt><dd>{assessment.cycleName}</dd></div>
               <div><dt>Cycle dates</dt><dd>{assessment.startDate} – {assessment.endDate}</dd></div>
               <div><dt>Manager review deadline</dt><dd>{assessment.managerReviewDeadline || 'Not provided'}</dd></div>
-              <div><dt>Employee submitted</dt><dd>{assessment.selfSubmittedAt || 'Not provided'}</dd></div>
+              <div><dt>Employee submitted</dt><dd>{formatTimestamp(assessment.selfSubmittedAt) || 'Not provided'}</dd></div>
             </dl>
           </section>
           <ManagerAssessmentForm

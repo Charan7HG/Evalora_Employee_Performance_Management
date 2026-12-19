@@ -5,6 +5,11 @@ import com.evalora.backend.dto.HrRegistrationSummaryResponse;
 import com.evalora.backend.dto.RegisterHrRequest;
 import com.evalora.backend.entity.EmailOutboxMessage;
 import com.evalora.backend.entity.Employee;
+import com.evalora.backend.entity.Company;
+import com.evalora.backend.repository.CompanyRepository;
+import com.evalora.backend.security.EvaloraPrincipal;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.context.SecurityContextHolder;
 import com.evalora.backend.entity.HrRegistrationRequest;
 import com.evalora.backend.entity.User;
 import com.evalora.backend.entity.enums.HrRegistrationStatus;
@@ -47,7 +52,7 @@ import java.util.Set;
  * HR approval.
  *
  * <p>Registering never creates a user account and verifying an email never
- * grants HR privileges. Only an existing HR administrator can approve a
+ * grants HR privileges. Only the platform administrator can approve a
  * verified request, at which point an enabled {@link Role#HR} user and its
  * employee profile are created. The password is BCrypt-hashed at registration
  * time, validated against BCrypt's 72-byte UTF-8 ceiling, and scrubbed once the
@@ -61,7 +66,7 @@ public class HrRegistrationService {
     public static final String REGISTER_MESSAGE =
             "If eligible, your registration request has been received. Check your work email for verification instructions.";
     public static final String VERIFY_MESSAGE =
-            "Email verified. Your registration is now pending approval by an Evalora HR administrator.";
+            "Email verified. Your registration is now pending approval by the Evalora platform administrator.";
     public static final String INVALID_TOKEN_MESSAGE =
             "This verification link is invalid or has expired.";
     public static final String RESEND_MESSAGE =
@@ -72,6 +77,7 @@ public class HrRegistrationService {
             HrRegistrationStatus.PENDING_APPROVAL);
 
     private final HrRegistrationRequestRepository registrationRepository;
+    private final CompanyRepository companies;
     private final UserRepository userRepository;
     private final EmployeeRepository employeeRepository;
     private final EmailOutboxMessageRepository outboxRepository;
@@ -81,7 +87,8 @@ public class HrRegistrationService {
     private final TransactionTemplate requiresNewTx;
     private final String frontendBaseUrl;
 
-    public HrRegistrationService(HrRegistrationRequestRepository registrationRepository,
+    public HrRegistrationService(CompanyRepository companies,
+                                 HrRegistrationRequestRepository registrationRepository,
                                  UserRepository userRepository,
                                  EmployeeRepository employeeRepository,
                                  EmailOutboxMessageRepository outboxRepository,
@@ -90,6 +97,7 @@ public class HrRegistrationService {
                                  EmailOutboxService emailOutboxService,
                                  PlatformTransactionManager transactionManager,
                                  @Value("${evalora.frontend.base-url}") String frontendBaseUrl) {
+        this.companies = companies;
         this.registrationRepository = registrationRepository;
         this.userRepository = userRepository;
         this.employeeRepository = employeeRepository;
@@ -261,6 +269,7 @@ public class HrRegistrationService {
 
     @Transactional(readOnly = true)
     public List<HrRegistrationSummaryResponse> list(HrRegistrationStatus status) {
+        requireAdministrator();
         List<HrRegistrationRequest> requests = status == null
                 ? registrationRepository.findAllByOrderByCreatedAtDesc()
                 : registrationRepository.findByStatusOrderByCreatedAtDesc(status);
@@ -275,6 +284,7 @@ public class HrRegistrationService {
     public HrRegistrationSummaryResponse approve(Long registrationId,
                                                  ApproveHrRegistrationRequest request,
                                                  Long reviewerUserId) {
+        if (!requireAdministrator().equals(reviewerUserId)) throw new AccessDeniedException("Invalid reviewer");
         HrRegistrationRequest registration = registrationRepository
                 .findByIdForUpdate(registrationId)
                 .orElseThrow(() -> new HrApiException(
@@ -299,10 +309,13 @@ public class HrRegistrationService {
             throw conflict("An account with this email already exists.");
         }
 
+        var proposed = new Company(registration.getOrganizationName());
+        var company = companies.findByNormalizedName(proposed.getNormalizedName())
+                .orElseGet(() -> companies.saveAndFlush(proposed));
         String employeeCode = resolveEmployeeCode(request == null ? null : request.employeeCode(),
-                registrationId);
-
+                registrationId, company.getId());
         User user = new User();
+        user.associate(company);
         user.setEmail(email);
         user.setPasswordHash(registration.getPasswordHash());
         user.setRole(Role.HR);
@@ -318,6 +331,7 @@ public class HrRegistrationService {
         }
 
         Employee employee = new Employee();
+        employee.associate(company);
         employee.setUser(user);
         employee.setEmployeeCode(employeeCode);
         employee.setFullName(registration.getFullName());
@@ -356,6 +370,7 @@ public class HrRegistrationService {
     public HrRegistrationSummaryResponse reject(Long registrationId,
                                                 String reason,
                                                 Long reviewerUserId) {
+        if (!requireAdministrator().equals(reviewerUserId)) throw new AccessDeniedException("Invalid reviewer");
         HrRegistrationRequest registration = registrationRepository
                 .findByIdForUpdate(registrationId)
                 .orElseThrow(() -> new HrApiException(
@@ -369,16 +384,28 @@ public class HrRegistrationService {
             throw conflict("This registration request has already expired.");
         }
 
+        if (registration.getStatus() != HrRegistrationStatus.PENDING_APPROVAL) {
+            throw conflict("Verify the applicant email before review.");
+        }
         registration.setStatus(HrRegistrationStatus.REJECTED);
         registration.setReviewedBy(reviewerUserId);
         registration.setReviewedAt(now());
         registration.setRejectionReason(trimToNull(reason));
         HrRegistrationMaintenanceService.scrubCredentials(registration);
         registration = registrationRepository.saveAndFlush(registration);
-        return toResponse(registration, latestEmailStatus(registration.getId()));
+        return toResponse(registration, emailOutboxService.enqueueRejection(registration).getStatus().name());
     }
 
     // ---------------------------------------------------------------- helpers
+
+    private static Long requireAdministrator() {
+        var auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated() || !(auth.getPrincipal() instanceof EvaloraPrincipal principal)
+                || principal.getRole() != Role.ADMIN) {
+            throw new AccessDeniedException("Global administrator required");
+        }
+        return principal.getUserId();
+    }
 
     private void expireStaleRequestsForEmail(String email, OffsetDateTime now) {
         List<HrRegistrationRequest> expired =
@@ -390,22 +417,22 @@ public class HrRegistrationService {
         }
     }
 
-    private String resolveEmployeeCode(String requestedCode, Long registrationId) {
+    private String resolveEmployeeCode(String requestedCode, Long registrationId, Long companyId) {
         String requested = trimToNull(requestedCode);
         if (requested != null) {
-            if (employeeRepository.existsByEmployeeCodeIgnoreCase(requested)) {
+            if (employeeRepository.existsByCompanyIdAndEmployeeCodeIgnoreCase(companyId, requested)) {
                 throw conflict("An employee with this code already exists.");
             }
             return requested;
         }
 
         String base = "HR-" + String.format("%04d", registrationId);
-        if (!employeeRepository.existsByEmployeeCodeIgnoreCase(base)) {
+        if (!employeeRepository.existsByCompanyIdAndEmployeeCodeIgnoreCase(companyId, base)) {
             return base;
         }
         for (int suffix = 2; suffix < 100; suffix++) {
             String candidate = base + "-" + suffix;
-            if (!employeeRepository.existsByEmployeeCodeIgnoreCase(candidate)) {
+            if (!employeeRepository.existsByCompanyIdAndEmployeeCodeIgnoreCase(companyId, candidate)) {
                 return candidate;
             }
         }
@@ -477,10 +504,10 @@ public class HrRegistrationService {
                 now(),
                 null,
                 null,
-                null);
+                null, null);
     }
 
-    private static HrRegistrationSummaryResponse toResponse(HrRegistrationRequest request,
+    private HrRegistrationSummaryResponse toResponse(HrRegistrationRequest request,
                                                             String emailDeliveryStatus) {
         return new HrRegistrationSummaryResponse(
                 request.getId(),
@@ -492,7 +519,11 @@ public class HrRegistrationService {
                 request.getCreatedAt(),
                 request.getReviewedAt(),
                 request.getRejectionReason(),
-                emailDeliveryStatus);
+                emailDeliveryStatus,
+                request.getStatus() == HrRegistrationStatus.PENDING_APPROVAL
+                        ? companies.findByNormalizedName(new Company(request.getOrganizationName()).getNormalizedName())
+                                .map(Company::getName).orElse(null)
+                        : null);
     }
 
     private static OffsetDateTime now() {

@@ -1,3 +1,4 @@
+import Wave from '../../components/Wave.jsx'
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { getApiErrorMessage } from '../../api/axiosInstance.js'
@@ -141,15 +142,17 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="auth-page">
+    <main className="auth-page signin">
+      <aside className="signin-art" aria-hidden="true">
+        <p>Performance management</p>
+        <strong>See progress<br /><em>more clearly.</em></strong>
+        <span>Set goals, review performance and follow your team's growth in one place.</span>
+        <Wave />
+      </aside>
       <section className="auth-card" aria-labelledby="login-title">
-        <div className="auth-brand">
-          <div className="brand-mark" aria-hidden="true">E</div>
-          <span className="auth-brand-name">Evalora</span>
-        </div>
-        <p className="eyebrow">PERFORMANCE, WITH PURPOSE</p>
+        <div className="evalora-logo" role="img" aria-label="Evalora" />
         <h1 id="login-title">Welcome to Evalora</h1>
-        <p className="intro">Sign in with your Evalora account to continue.</p>
+        <p className="intro">Sign in to your performance workspace.</p>
 
         {(authError || errorMessage) && (
           <div className="form-message" role="alert">
@@ -178,6 +181,7 @@ export default function LoginPage() {
           <label htmlFor="email">Email</label>
           <input
             id="email"
+            placeholder="you@company.com"
             name="email"
             type="email"
             autoComplete="username"
@@ -188,24 +192,27 @@ export default function LoginPage() {
             required
           />
 
-          <PasswordField
-            id="password"
-            name="password"
-            label="Password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            required
-            disabled={lockedOut || isSubmitting}
-          />
-
+          <div className="login-password">
+            <Link to="/forgot-password">Forgot Password?</Link>
+            <PasswordField
+              id="password"
+              placeholder="Enter your password"
+              name="password"
+              label="Password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              required
+              disabled={lockedOut || isSubmitting}
+            />
+          </div>
           <button className="primary-button" type="submit" disabled={isSubmitting || lockedOut}>
-            {isSubmitting ? 'Signing in…' : lockedOut ? 'Temporarily blocked' : 'Sign in'}
+            {isSubmitting ? 'Signing in...' : lockedOut ? 'Temporarily blocked' : 'Sign in'}
           </button>
         </form>
 
         <div className="auth-links auth-links-column">
-          <Link to="/forgot-password">Forgot Password?</Link>
+
           <span className="auth-links-divider" aria-hidden="true" />
           <p className="auth-register-prompt">
             New to Evalora? <Link to="/hr/register">Register as HR</Link>

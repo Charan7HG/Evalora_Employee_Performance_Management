@@ -1,3 +1,4 @@
+import { formatTimestamp } from '../../utils/formatTimestamp.js'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
@@ -166,7 +167,7 @@ describe('HR results by cycle', () => {
     expect(screen.getByText('Quinn Tester')).toBeTruthy()
     expect(screen.getByText('3.75')).toBeTruthy()
     expect(screen.getByText('VERY GOOD')).toBeTruthy()
-    expect(screen.getAllByText('2026-11-02T10:00:00Z')).toHaveLength(2)
+    expect(screen.getAllByText(formatTimestamp('2026-11-02T10:00:00Z'))).toHaveLength(2)
     expect(screen.getAllByText('DRAFT')).toHaveLength(1)
     const link = screen.getAllByRole('link', { name: 'View result' })[0]
     expect(link.getAttribute('href')).toBe('/hr/results/51')
@@ -213,7 +214,7 @@ describe('HR results by cycle', () => {
     await waitFor(() => expect(screen.queryByText('Quinn Tester')).toBeNull())
     expect(screen.queryByText('3.75')).toBeNull()
     expect(screen.getByText('4.4')).toBeTruthy()
-    expect(screen.getByText('2025-11-02T10:00:00Z')).toBeTruthy()
+    expect(screen.getByText(formatTimestamp('2025-11-02T10:00:00Z'))).toBeTruthy()
   })
 
   it('shows an empty state when the selected cycle has no results', async () => {

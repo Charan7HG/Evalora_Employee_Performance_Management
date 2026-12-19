@@ -27,12 +27,13 @@ import java.time.OffsetDateTime;
  * enforced by the assignment status instead.
  */
 @Entity
+@org.hibernate.annotations.Filter(name="workspace")
 @Table(name = "performance_cycles",
         uniqueConstraints = @UniqueConstraint(name = "uq_cycles_name", columnNames = "name"))
 @Getter
 @Setter
 @NoArgsConstructor
-public class PerformanceCycle extends BaseEntity {
+public class PerformanceCycle extends CompanyRecord {
 
     @Column(name = "name", nullable = false, length = 150)
     private String name;

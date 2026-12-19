@@ -80,6 +80,8 @@ describe('role dashboards', () => {
       .toBe('/hr/managers')
     expect(screen.getByRole('link', { name: /Performance cycles/ }).getAttribute('href'))
       .toBe('/hr/cycles')
+    expect(screen.getByRole('link', { name: /Published cycles/ }).getAttribute('href'))
+      .toBe('/hr/cycles?status=PUBLISHED')
     expect(screen.getByRole('link', { name: /Pending HR reviews/ }).getAttribute('href'))
       .toBe('/hr/assessment-status/hr-review-pending')
     expect(screen.getByRole('link', { name: /Awaiting self-assessment/ }).getAttribute('href'))

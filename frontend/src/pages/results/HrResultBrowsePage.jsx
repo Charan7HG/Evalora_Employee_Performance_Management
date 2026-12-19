@@ -1,3 +1,4 @@
+import { formatTimestamp } from '../../utils/formatTimestamp.js'
 import { useCallback, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { getCycles } from '../../api/cycleApi.js'
@@ -200,7 +201,7 @@ export default function HrResultBrowsePage() {
       {!isLoading && !filterError && visibleResults.length > 0 && (
         <>
           <div className="staff-table-wrap">
-            <table className="staff-table result-browse-table">
+            <table className="staff-table record-table result-browse-table">
               <thead>
                 <tr>
                   <th scope="col">Employee</th>
@@ -219,19 +220,19 @@ export default function HrResultBrowsePage() {
                   const employee = result.employee || {}
                   return (
                     <tr key={result.resultId}>
-                      <td>{employee.fullName || 'Employee result'}</td>
-                      <td>{formatValue(employee.employeeCode)}</td>
-                      <td>{formatValue(employee.department)}</td>
-                      <td>{formatValue(employee.designation)}</td>
-                      <td>{formatValue(result.overallScore)}</td>
-                      <td>{result.grade ? formatStatus(result.grade) : 'Not provided'}</td>
-                      <td>
+                      <td data-label="Employee">{employee.fullName || 'Employee result'}</td>
+                      <td data-label="Employee code">{formatValue(employee.employeeCode)}</td>
+                      <td data-label="Department">{formatValue(employee.department)}</td>
+                      <td data-label="Designation">{formatValue(employee.designation)}</td>
+                      <td data-label="Overall score">{formatValue(result.overallScore)}</td>
+                      <td data-label="Grade">{result.grade ? formatStatus(result.grade) : 'Not provided'}</td>
+                      <td data-label="Publication status">
                         <span className={`status-pill status-${(result.status || '').toLowerCase()}`}>
                           {formatStatus(result.status)}
                         </span>
                       </td>
-                      <td>{formatValue(result.publishedAt)}</td>
-                      <td>
+                      <td data-label="Published date">{formatValue(formatTimestamp(result.publishedAt))}</td>
+                      <td data-label="Actions">
                         <div className="table-actions">
                           <Link to={`/hr/results/${result.resultId}`}>View result</Link>
                         </div>

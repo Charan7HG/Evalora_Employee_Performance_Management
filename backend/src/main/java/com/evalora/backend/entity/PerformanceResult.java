@@ -29,12 +29,13 @@ import java.time.OffsetDateTime;
  * Publishing only flips DRAFT -> PUBLISHED and records who/when.
  */
 @Entity
+@org.hibernate.annotations.Filter(name="workspace")
 @Table(name = "performance_results",
         uniqueConstraints = @UniqueConstraint(name = "uq_result_assignment", columnNames = "assignment_id"))
 @Getter
 @Setter
 @NoArgsConstructor
-public class PerformanceResult extends BaseEntity {
+public class PerformanceResult extends CompanyRecord {
 
     @OneToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "assignment_id", nullable = false)

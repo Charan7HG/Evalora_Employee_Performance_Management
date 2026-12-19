@@ -318,6 +318,19 @@ describe('HR performance cycle management', () => {
     expect(cycleApi.getCycles).toHaveBeenCalledTimes(2)
   })
 
+  it('opens the published dashboard filter and can return to all cycles', async () => {
+    const user = userEvent.setup()
+    cycleApi.getCycles.mockResolvedValueOnce([
+      { ...cycle, status: 'DRAFT' },
+      { ...cycle, id: 9, name: 'Quarterly review', status: 'PUBLISHED' },
+    ])
+    renderApp('/hr/cycles?status=PUBLISHED')
+    expect(await screen.findByText('Quarterly review')).toBeTruthy()
+    expect(screen.queryByText('Annual 2026')).toBeNull()
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Cycle status' }), '')
+    expect(await screen.findByText('Annual 2026')).toBeTruthy()
+  })
+
   it('searches cycle names and hides non-matching cycles', async () => {
     const user = userEvent.setup()
     cycleApi.getCycles.mockResolvedValueOnce([

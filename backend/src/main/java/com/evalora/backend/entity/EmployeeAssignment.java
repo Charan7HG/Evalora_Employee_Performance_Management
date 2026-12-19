@@ -27,13 +27,14 @@ import java.time.OffsetDateTime;
  * history of this cycle does not change.
  */
 @Entity
+@org.hibernate.annotations.Filter(name="workspace")
 @Table(name = "employee_assignments",
         uniqueConstraints = @UniqueConstraint(name = "uq_assignment_cycle_employee",
                 columnNames = { "cycle_id", "employee_id" }))
 @Getter
 @Setter
 @NoArgsConstructor
-public class EmployeeAssignment extends BaseEntity {
+public class EmployeeAssignment extends CompanyRecord {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "cycle_id", nullable = false)

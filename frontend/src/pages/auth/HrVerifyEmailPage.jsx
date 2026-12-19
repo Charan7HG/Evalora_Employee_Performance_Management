@@ -49,7 +49,7 @@ export default function HrVerifyEmailPage() {
         }
         setMessage(
           result?.message
-            || 'Email verified. Your registration is now pending approval by an Evalora HR administrator.',
+            || 'Email verified. Your registration is now pending approval by the platform administrator.',
         )
         setStatus('success')
       })
@@ -111,10 +111,7 @@ export default function HrVerifyEmailPage() {
     return (
       <main className="auth-page">
         <section className="auth-card" aria-labelledby="hr-verify-title">
-          <div className="auth-brand">
-            <div className="brand-mark" aria-hidden="true">E</div>
-            <span className="auth-brand-name">Evalora</span>
-          </div>
+          <div className="evalora-logo" role="img" aria-label="Evalora" />
           <p className="eyebrow">HR ACCESS</p>
           <h1 id="hr-verify-title">Verifying your email</h1>
           <p className="intro" role="status">Please wait while we verify your email address...</p>
@@ -128,10 +125,7 @@ export default function HrVerifyEmailPage() {
     return (
       <main className="auth-page">
         <section className="auth-card" aria-labelledby="hr-verify-title">
-          <div className="auth-brand">
-            <div className="brand-mark" aria-hidden="true">E</div>
-            <span className="auth-brand-name">Evalora</span>
-          </div>
+          <div className="evalora-logo" role="img" aria-label="Evalora" />
           <div className="auth-status-icon auth-status-success" aria-hidden="true">
             <Icon name="checkCircle" size={26} />
           </div>
@@ -141,8 +135,7 @@ export default function HrVerifyEmailPage() {
           <div className="auth-notice">
             <Icon name="shield" size={18} />
             <p>
-              No account has been created yet. You will receive an email once an existing HR
-              administrator approves your request; after that you can sign in with the
+              No account has been created yet. You will receive an email once the platform administrator approves your request; after that you can sign in with the
               password you chose during registration.
             </p>
           </div>
@@ -156,10 +149,7 @@ export default function HrVerifyEmailPage() {
     return (
       <main className="auth-page">
         <section className="auth-card" aria-labelledby="hr-verify-title">
-          <div className="auth-brand">
-            <div className="brand-mark" aria-hidden="true">E</div>
-            <span className="auth-brand-name">Evalora</span>
-          </div>
+          <div className="evalora-logo" role="img" aria-label="Evalora" />
           <div className="auth-status-icon auth-status-error" aria-hidden="true">
             <Icon name="alert" size={24} />
           </div>
@@ -186,7 +176,7 @@ export default function HrVerifyEmailPage() {
   return (
     <main className="auth-page">
       <section className="auth-card" aria-labelledby="hr-verify-title">
-        <div className="brand-mark" aria-hidden="true">E</div>
+        <div className="evalora-logo" role="img" aria-label="Evalora" />
         <div className="auth-status-icon auth-status-error" aria-hidden="true">
           <Icon name="alert" size={24} />
         </div>

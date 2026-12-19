@@ -17,12 +17,13 @@ import lombok.Setter;
  * Exactly one row per employee KPI.
  */
 @Entity
+@org.hibernate.annotations.Filter(name="workspace")
 @Table(name = "manager_assessments",
         uniqueConstraints = @UniqueConstraint(name = "uq_manager_assessment", columnNames = "employee_kpi_id"))
 @Getter
 @Setter
 @NoArgsConstructor
-public class ManagerAssessment extends BaseEntity {
+public class ManagerAssessment extends CompanyRecord {
 
     @OneToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "employee_kpi_id", nullable = false)

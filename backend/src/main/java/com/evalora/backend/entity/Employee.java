@@ -28,6 +28,7 @@ import java.time.LocalDate;
  * "status = INACTIVE" is the soft delete.
  */
 @Entity
+@org.hibernate.annotations.Filter(name="workspace")
 @Table(name = "employees",
         uniqueConstraints = {
                 @UniqueConstraint(name = "uq_employees_user", columnNames = "user_id"),
@@ -37,7 +38,7 @@ import java.time.LocalDate;
 @Getter
 @Setter
 @NoArgsConstructor
-public class Employee extends BaseEntity {
+public class Employee extends CompanyRecord {
 
     @OneToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "user_id", nullable = false)

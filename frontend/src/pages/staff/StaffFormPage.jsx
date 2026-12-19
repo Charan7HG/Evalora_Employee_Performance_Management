@@ -318,7 +318,7 @@ export default function StaffFormPage({
                 <span id="reporting-manager-help" className="field-hint">
                   {managersResource.isLoading && 'Loading eligible managers…'}
                   {!managersResource.isLoading && !managersResource.error && managers.length === 0 && (
-                    <>No active managers are available. <Link to="/hr/managers">Create or activate a manager first.</Link></>
+                    <>No active managers are available. <Link to="/hr/managers">Create or activate a manager first.</Link> If invited, the manager must open the email and set a password.</>
                   )}
                   {!managersResource.isLoading && !managersResource.error && managers.length > 0
                     && 'Choose an active manager for this employee.'}

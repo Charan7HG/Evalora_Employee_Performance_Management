@@ -20,6 +20,7 @@ import java.util.List;
 @Getter
 public class EvaloraPrincipal implements UserDetails {
 
+    private final Long companyId;
     private final Long userId;
     private final String email;
     private final Role role;
@@ -27,7 +28,8 @@ public class EvaloraPrincipal implements UserDetails {
     private final boolean accountNonLocked;
     private final List<GrantedAuthority> authorities;
 
-    private EvaloraPrincipal(Long userId, String email, Role role, boolean enabled, boolean accountNonLocked) {
+    private EvaloraPrincipal(Long companyId, Long userId, String email, Role role, boolean enabled, boolean accountNonLocked) {
+        this.companyId = companyId;
         this.userId = userId;
         this.email = email;
         this.role = role;
@@ -40,7 +42,7 @@ public class EvaloraPrincipal implements UserDetails {
     public static EvaloraPrincipal from(User user) {
         boolean locked = user.getLockedUntil() != null
                 && user.getLockedUntil().toInstant().isAfter(Instant.now());
-        return new EvaloraPrincipal(user.getId(), user.getEmail(), user.getRole(),
+        return new EvaloraPrincipal(user.getCompanyId(), user.getId(), user.getEmail(), user.getRole(),
                 user.isEnabled(), !locked);
     }
 

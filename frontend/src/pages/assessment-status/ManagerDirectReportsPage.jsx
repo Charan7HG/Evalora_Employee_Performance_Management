@@ -33,13 +33,13 @@ export default function ManagerDirectReportsPage() {
       {data && !error && employees.length > 0 && (
         <>
           <div className="staff-table-wrap">
-            <table className="staff-table">
+            <table className="staff-table record-table">
               <thead><tr><th>Employee</th><th>Employee code</th><th>Department</th><th>Designation</th><th>Status</th></tr></thead>
               <tbody>{visibleItems.map((employee) => (
                 <tr key={employee.employeeId}>
-                  <td>{employee.fullName}</td><td>{employee.employeeCode}</td>
-                  <td>{employee.department || 'Not provided'}</td><td>{employee.designation || 'Not provided'}</td>
-                  <td><span className={`status-pill status-${(employee.status || '').toLowerCase()}`}>{employee.status}</span></td>
+                  <td data-label="Employee">{employee.fullName}</td><td data-label="Employee code">{employee.employeeCode}</td>
+                  <td data-label="Department">{employee.department || 'Not provided'}</td><td data-label="Designation">{employee.designation || 'Not provided'}</td>
+                  <td data-label="Status"><span className={`status-pill status-${(employee.status || '').toLowerCase()}`}>{employee.status}</span></td>
                 </tr>
               ))}</tbody>
             </table>

@@ -98,10 +98,7 @@ export default function HrRegisterPage() {
     return (
       <main className="auth-page">
         <section className="auth-card auth-card-wide" aria-labelledby="hr-register-title">
-          <div className="auth-brand">
-            <div className="brand-mark" aria-hidden="true">E</div>
-            <span className="auth-brand-name">Evalora</span>
-          </div>
+          <div className="evalora-logo" role="img" aria-label="Evalora" />
           <div className="auth-status-icon auth-status-success" aria-hidden="true">
             <Icon name="mail" size={24} />
           </div>
@@ -111,7 +108,7 @@ export default function HrRegisterPage() {
           <div className="auth-notice">
             <Icon name="shield" size={18} />
             <p>
-              Verifying your email is the first step. An existing Evalora HR administrator
+              Verifying your email is the first step. The platform administrator
               must still approve your request before your HR account is created.
             </p>
           </div>
@@ -144,15 +141,12 @@ export default function HrRegisterPage() {
   return (
     <main className="auth-page">
       <section className="auth-card auth-card-wide" aria-labelledby="hr-register-title">
-        <div className="auth-brand">
-          <div className="brand-mark" aria-hidden="true">E</div>
-          <span className="auth-brand-name">Evalora</span>
-        </div>
+        <div className="evalora-logo" role="img" aria-label="Evalora" />
         <p className="eyebrow">HR ACCESS</p>
         <h1 id="hr-register-title">Register as HR</h1>
         <p className="intro">
           Request HR access for your organization. We will email you a verification link,
-          then an existing HR administrator will review your request.
+          then the platform administrator will review your request.
         </p>
 
         {errorMessage && (
@@ -234,7 +228,7 @@ export default function HrRegisterPage() {
           <Icon name="shield" size={18} />
           <p>
             Registration does not create an account automatically. Access is granted only
-            after email verification and explicit approval by an existing HR administrator.
+            after email verification and explicit approval by the platform administrator.
           </p>
         </div>
 

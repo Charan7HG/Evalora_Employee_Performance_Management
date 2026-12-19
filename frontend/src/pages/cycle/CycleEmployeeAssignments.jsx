@@ -17,7 +17,7 @@ function AssignmentList({ assignedEmployees }) {
 
   return (
     <div className="staff-table-wrap">
-      <table className="staff-table cycle-employee-table">
+      <table className="staff-table record-table cycle-employee-table">
         <thead>
           <tr>
             <th scope="col">Employee</th>
@@ -29,10 +29,10 @@ function AssignmentList({ assignedEmployees }) {
         <tbody>
           {assignedEmployees.map((employee) => (
             <tr key={employee.id}>
-              <td>{employee.employeeName}</td>
-              <td>{employee.employeeCode}</td>
-              <td>{employee.managerName || 'Not provided'}</td>
-              <td>{employee.status.replaceAll('_', ' ')}</td>
+              <td data-label="Employee">{employee.employeeName}</td>
+              <td data-label="Employee code">{employee.employeeCode}</td>
+              <td data-label="Reviewing manager">{employee.managerName || 'Not provided'}</td>
+              <td data-label="Assignment status">{employee.status.replaceAll('_', ' ')}</td>
             </tr>
           ))}
         </tbody>

@@ -1,3 +1,4 @@
+import { formatTimestamp } from '../../utils/formatTimestamp.js'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
@@ -108,7 +109,7 @@ describe('employee performance results', () => {
     expect(await screen.findByText('Annual 2026')).toBeTruthy()
     expect(await screen.findByText('4.1')).toBeTruthy()
     expect(await screen.findByText('EXCELLENT')).toBeTruthy()
-    expect(await screen.findByText('2026-11-03T09:00:00Z')).toBeTruthy()
+    expect(await screen.findByText(formatTimestamp('2026-11-03T09:00:00Z'))).toBeTruthy()
     expect(screen.queryByText('DRAFT')).toBeNull()
     expect(await screen.findAllByRole('link', { name: 'View result' })).toHaveLength(1)
     expect((await screen.findByRole('link', { name: 'View result' })).getAttribute('href'))

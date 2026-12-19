@@ -109,10 +109,7 @@ export default function ForgotPasswordPage() {
     return (
       <main className="auth-page">
         <section className="auth-card" aria-labelledby="forgot-email-title">
-          <div className="auth-brand">
-            <div className="brand-mark" aria-hidden="true">E</div>
-            <span className="auth-brand-name">Evalora</span>
-          </div>
+          <div className="evalora-logo" role="img" aria-label="Evalora" />
           <p className="eyebrow">ACCOUNT RECOVERY</p>
           <h1 id="forgot-email-title">Send OTP Email</h1>
           <p className="intro">Enter your email address to receive a 6-digit OTP.</p>
@@ -154,10 +151,7 @@ export default function ForgotPasswordPage() {
     return (
       <main className="auth-page">
         <section className="auth-card" aria-labelledby="forgot-otp-title">
-          <div className="auth-brand">
-            <div className="brand-mark" aria-hidden="true">E</div>
-            <span className="auth-brand-name">Evalora</span>
-          </div>
+          <div className="evalora-logo" role="img" aria-label="Evalora" />
           <p className="eyebrow">ACCOUNT RECOVERY</p>
           <h1 id="forgot-otp-title">Verify OTP</h1>
           <p className="intro">Enter the 6-digit OTP sent to your email.</p>
@@ -203,10 +197,7 @@ export default function ForgotPasswordPage() {
     return (
       <main className="auth-page">
         <section className="auth-card" aria-labelledby="forgot-reset-title">
-          <div className="auth-brand">
-            <div className="brand-mark" aria-hidden="true">E</div>
-            <span className="auth-brand-name">Evalora</span>
-          </div>
+          <div className="evalora-logo" role="img" aria-label="Evalora" />
           <p className="eyebrow">ACCOUNT RECOVERY</p>
           <h1 id="forgot-reset-title">Set New Password</h1>
           <p className="intro">Enter and confirm your new password.</p>

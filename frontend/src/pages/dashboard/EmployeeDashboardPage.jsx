@@ -1,3 +1,6 @@
+import { Link } from 'react-router-dom'
+import { formatTimestamp } from '../../utils/formatTimestamp.js'
+import Wave from '../../components/Wave.jsx'
 import { getEmployeeDashboard } from '../../api/dashboardApi.js'
 import DashboardGreeting from '../../components/DashboardGreeting.jsx'
 import DashboardRequestState from '../../components/DashboardRequestState.jsx'
@@ -13,6 +16,14 @@ function CardHeading({ icon, tone = 'indigo', children }) {
       <span>{children}</span>
     </h2>
   )
+}
+
+const assessmentLabels = {
+  SELF_ASSESSMENT_PENDING: 'Self-assessment pending',
+  MANAGER_REVIEW_PENDING: 'Manager review pending',
+  HR_REVIEW_PENDING: 'HR review pending',
+  COMPLETED: 'Completed',
+  RESULTS_PUBLISHED: 'Results published',
 }
 
 function CurrentCycle({ cycle }) {
@@ -31,9 +42,10 @@ function CurrentCycle({ cycle }) {
       <dl className="cycle-details">
         <div><dt>Cycle</dt><dd>{cycle.cycleName}</dd></div>
         <div><dt>Cycle status</dt><dd>{cycle.cycleStatus}</dd></div>
-        <div><dt>Assessment status</dt><dd>{cycle.assessmentStatus}</dd></div>
+        <div><dt>Assessment status</dt><dd>{assessmentLabels[cycle.assessmentStatus] || cycle.assessmentStatus?.replaceAll('_', ' ')}</dd></div>
         <div><dt>Due date</dt><dd>{cycle.dueDate || 'No due date'}</dd></div>
       </dl>
+      <Link className="detail-link" to="/employee/self-assessments">View self-assessments <Icon name="arrowRight" size={16} /></Link>
     </article>
   )
 }
@@ -77,7 +89,7 @@ function LatestPublishedResult({ result }) {
       <dl className="cycle-details">
         <div><dt>Cycle</dt><dd>{result.cycle?.cycleName || 'Cycle information unavailable'}</dd></div>
         <div><dt>Score</dt><dd>{result.score ?? 'Score unavailable'}</dd></div>
-        <div><dt>Published</dt><dd>{result.publishedAt || 'Publication date unavailable'}</dd></div>
+        <div><dt>Published</dt><dd>{formatTimestamp(result.publishedAt) || 'Publication date unavailable'}</dd></div>
         {result.cycle?.startDate && (
           <div><dt>Cycle start</dt><dd>{result.cycle.startDate}</dd></div>
         )}
@@ -85,6 +97,7 @@ function LatestPublishedResult({ result }) {
           <div><dt>Cycle end</dt><dd>{result.cycle.endDate}</dd></div>
         )}
       </dl>
+      <Link className="detail-link" to="/employee/results">View published results <Icon name="arrowRight" size={16} /></Link>
     </article>
   )
 }
@@ -94,10 +107,13 @@ export default function EmployeeDashboardPage() {
 
   return (
     <section aria-labelledby="dashboard-title">
-      <p className="dashboard-eyebrow">Employee workspace</p>
-      <DashboardGreeting />
-      <h1 id="dashboard-title">Dashboard</h1>
-      <p className="dashboard-intro">Your current assessment and published performance result.</p>
+      <header className="welcome-panel">
+        <Wave />
+        <p className="dashboard-eyebrow">Employee workspace</p>
+        <DashboardGreeting />
+        <h1 id="dashboard-title">Dashboard</h1>
+        <p className="dashboard-intro">Your current assessment and published performance result.</p>
+      </header>
       <DashboardRequestState error={error} isLoading={isLoading} onRetry={retry} />
       {data && !error && (
         <div className="detail-grid">

@@ -118,9 +118,17 @@ public class EmailOutboxService {
 
     @Transactional
     public EmailOutboxMessage enqueueApproval(HrRegistrationRequest registration, String loginUrl) {
+        return decision(registration, loginUrl, EmailOutboxType.HR_REGISTRATION_APPROVED);
+    }
+
+    public EmailOutboxMessage enqueueRejection(HrRegistrationRequest registration) {
+        return decision(registration, null, EmailOutboxType.HR_REGISTRATION_REJECTED);
+    }
+
+    private EmailOutboxMessage decision(HrRegistrationRequest registration, String loginUrl, EmailOutboxType type) {
         OffsetDateTime now = now();
         EmailOutboxMessage message = new EmailOutboxMessage();
-        message.setMessageType(EmailOutboxType.HR_REGISTRATION_APPROVED);
+        message.setMessageType(type);
         message.setRegistrationId(registration.getId());
         message.setRecipientEmail(registration.getWorkEmail());
         message.setRecipientName(registration.getFullName());
@@ -271,6 +279,10 @@ public class EmailOutboxService {
             return false;
         }
 
+        if (snapshot.getMessageType() == EmailOutboxType.HR_REGISTRATION_REJECTED) {
+            emailService.sendRejection(snapshot.getRecipientEmail(), snapshot.getRecipientName());
+            return false;
+        }
         if (snapshot.getMessageType() == EmailOutboxType.HR_REGISTRATION_APPROVED) {
             emailService.sendHrRegistrationApprovedEmail(
                     snapshot.getRecipientEmail(),

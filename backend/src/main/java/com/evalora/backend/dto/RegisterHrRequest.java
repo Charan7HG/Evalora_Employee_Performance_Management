@@ -6,7 +6,7 @@ import jakarta.validation.constraints.Size;
 
 /**
  * Public HR registration payload. The account is not created here: the request
- * must first verify its work email and then be approved by an existing HR
+ * must first verify its work email and then be approved by the platform
  * administrator.
  */
 public record RegisterHrRequest(

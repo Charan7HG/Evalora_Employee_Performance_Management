@@ -101,7 +101,23 @@ class ActivationTokenMigrationPostgresTest {
             flyway.migrate();
             assertThat(scalarLong(connection,
                     "SELECT count(*) FROM flyway_schema_history WHERE success"))
-                    .isEqualTo(9);
+                    .isEqualTo(10);
+            assertThat(scalarLong(connection,
+                    "SELECT company_id FROM users WHERE id = " + userId)).isEqualTo(1);
+            try (Statement statement = connection.createStatement()) {
+                statement.executeUpdate("INSERT INTO users(email,password_hash,role) VALUES "
+                        + "('first@preview.test','test-hash','ADMIN')");
+                SQLException duplicate = catchThrowableOfType(() -> statement.executeUpdate(
+                        "INSERT INTO users(email,password_hash,role) VALUES "
+                                + "('second@preview.test','test-hash','ADMIN')"), SQLException.class);
+                assertNotNull(duplicate);
+                assertThat(duplicate.getSQLState()).isEqualTo("23505");
+                SQLException missingTenant = catchThrowableOfType(() -> statement.executeUpdate(
+                        "INSERT INTO users(email,password_hash,role) VALUES "
+                                + "('hr@preview.test','test-hash','HR')"), SQLException.class);
+                assertNotNull(missingTenant);
+                assertThat(missingTenant.getSQLState()).isEqualTo("23514");
+            }
             assertThat(scalarBoolean(connection,
                     "SELECT position('used_at' IN pg_get_functiondef("
                             + "'invalidate_all_unused_activation_tokens_for_user(bigint,timestamp with time zone)'::regprocedure)) = 0 "

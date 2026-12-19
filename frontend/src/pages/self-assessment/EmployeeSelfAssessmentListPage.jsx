@@ -1,3 +1,4 @@
+import { formatTimestamp } from '../../utils/formatTimestamp.js'
 import { useCallback } from 'react'
 import { Link } from 'react-router-dom'
 import { getSelfAssessmentCycles } from '../../api/selfAssessmentApi.js'
@@ -58,7 +59,7 @@ export default function EmployeeSelfAssessmentListPage() {
                   <div><dt>Self-assessment deadline</dt><dd>{displayDate(assignment.selfAssessmentDeadline)}</dd></div>
                   <div><dt>Assignment status</dt><dd>{formatStatus(assignment.assignmentStatus)}</dd></div>
                   {assignment.selfSubmittedAt && (
-                    <div><dt>Submitted</dt><dd>{assignment.selfSubmittedAt}</dd></div>
+                    <div><dt>Submitted</dt><dd>{formatTimestamp(assignment.selfSubmittedAt)}</dd></div>
                   )}
                 </dl>
                 <Link

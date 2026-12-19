@@ -16,12 +16,13 @@ import lombok.Setter;
  * to the final score and the scoring code never reads it.
  */
 @Entity
+@org.hibernate.annotations.Filter(name="workspace")
 @Table(name = "self_assessments",
         uniqueConstraints = @UniqueConstraint(name = "uq_self_assessment", columnNames = "employee_kpi_id"))
 @Getter
 @Setter
 @NoArgsConstructor
-public class SelfAssessment extends BaseEntity {
+public class SelfAssessment extends CompanyRecord {
 
     @OneToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "employee_kpi_id", nullable = false)

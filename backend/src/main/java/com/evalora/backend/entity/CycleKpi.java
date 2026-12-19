@@ -18,12 +18,13 @@ import java.math.BigDecimal;
  * weightage is NULL for every row -> the cycle uses the average mode.
  */
 @Entity
+@org.hibernate.annotations.Filter(name="workspace")
 @Table(name = "cycle_kpis",
         uniqueConstraints = @UniqueConstraint(name = "uq_cycle_kpi", columnNames = { "cycle_id", "kpi_id" }))
 @Getter
 @Setter
 @NoArgsConstructor
-public class CycleKpi extends BaseEntity {
+public class CycleKpi extends CompanyRecord {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "cycle_id", nullable = false)

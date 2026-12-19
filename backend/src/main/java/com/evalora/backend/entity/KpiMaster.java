@@ -24,12 +24,13 @@ import java.math.BigDecimal;
  * snapshotted into {@link CycleKpi} and {@link EmployeeKpi}.
  */
 @Entity
+@org.hibernate.annotations.Filter(name="workspace")
 @Table(name = "kpi_master",
         uniqueConstraints = @UniqueConstraint(name = "uq_kpi_master_name", columnNames = "name"))
 @Getter
 @Setter
 @NoArgsConstructor
-public class KpiMaster extends BaseEntity {
+public class KpiMaster extends CompanyRecord {
 
     @Column(name = "name", nullable = false, length = 150)
     private String name;

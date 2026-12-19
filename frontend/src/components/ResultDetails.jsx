@@ -1,3 +1,4 @@
+import { formatTimestamp } from '../utils/formatTimestamp.js'
 function formatValue(value) {
   return value == null || value === '' ? 'Not provided' : value
 }
@@ -7,7 +8,7 @@ function formatStatus(value) {
 }
 
 function displayDate(value, missingLabel = 'Not provided') {
-  return value || missingLabel
+  return formatTimestamp(value) || missingLabel
 }
 
 function formatWeightage(value) {
