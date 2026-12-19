@@ -66,9 +66,9 @@ export default function ChangePasswordPage() {
       <p className="dashboard-eyebrow">Account security</p>
       <h1 id="change-password-title">Change password</h1>
       <p className="dashboard-intro">
-        Your current password is required. Passwords are never shown in logs or
-        error messages. Changing your password signs out other sessions, so you
-        will sign in again with the new password.
+        Enter your current password and choose a new password. For your security,
+        you&apos;ll be signed out of other sessions after changing it. Sign in again
+        using your new password.
       </p>
 
       {errorMessage && <p className="management-message management-error" role="alert">{errorMessage}</p>}

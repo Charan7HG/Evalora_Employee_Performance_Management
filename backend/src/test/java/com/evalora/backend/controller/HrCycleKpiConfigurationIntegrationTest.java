@@ -1,7 +1,6 @@
 package com.evalora.backend.controller;
 
 import com.evalora.backend.dto.CycleKpiSelectionRequest;
-import com.evalora.backend.dto.CycleRequest;
 import com.evalora.backend.dto.CycleResponse;
 import com.evalora.backend.dto.ConfigureCycleKpisRequest;
 import com.evalora.backend.entity.CycleKpi;
@@ -9,6 +8,8 @@ import com.evalora.backend.entity.KpiMaster;
 import com.evalora.backend.entity.PerformanceCycle;
 import com.evalora.backend.entity.User;
 import com.evalora.backend.entity.enums.CycleStatus;
+import com.evalora.backend.entity.enums.JobCategory;
+import com.evalora.backend.entity.enums.KpiType;
 import com.evalora.backend.entity.enums.Role;
 import com.evalora.backend.repository.CycleKpiRepository;
 import com.evalora.backend.repository.EmployeeAssignmentRepository;
@@ -30,7 +31,6 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import tools.jackson.databind.ObjectMapper;
 
@@ -111,50 +111,79 @@ class HrCycleKpiConfigurationIntegrationTest {
                 kpi("Delivery Quality", "Meets agreed deadlines.", "Delivery", "10.00"));
         quality = kpiRepository.saveAndFlush(
                 kpi("Quality", "Work meets the quality bar.", "Quality", "15.00"));
+        quality.setKpiType(KpiType.HR);
+        kpiRepository.saveAndFlush(quality);
     }
 
     // ------------------------------------------------------------------ accept
 
     @Test
-    void activeKpisCanBeSelectedWithoutWeights() throws Exception {
+    void unweightedKpisAreRejected() throws Exception {
         mockMvc.perform(configure(List.of(
                         new CycleKpiSelectionRequest(delivery.getId(), null),
                         new CycleKpiSelectionRequest(quality.getId(), null))))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(2))
-                .andExpect(jsonPath("$[0].kpiId").value(delivery.getId()))
-                .andExpect(jsonPath("$[0].name").value("Delivery Quality"))
-                .andExpect(jsonPath("$[0].description").value("Meets agreed deadlines."))
-                .andExpect(jsonPath("$[0].category").value("Delivery"))
-                .andExpect(jsonPath("$[0].weightage").value(org.hamcrest.Matchers.nullValue()))
-                .andExpect(jsonPath("$[1].kpiId").value(quality.getId()));
-
-        List<CycleKpi> stored = cycleKpiRepository.findByCycle_IdOrderByIdAsc(cycleId);
-        assertThat(stored).hasSize(2);
-        assertThat(stored).allSatisfy(row -> assertThat(row.getWeightage()).isNull());
+                .andExpect(status().isBadRequest());
     }
 
     @Test
     void weightedSelectionTotallingOneHundredIsAccepted() throws Exception {
         mockMvc.perform(configure(List.of(
-                        new CycleKpiSelectionRequest(delivery.getId(), new BigDecimal("60.00")),
-                        new CycleKpiSelectionRequest(quality.getId(), new BigDecimal("40.00")))))
+                        new CycleKpiSelectionRequest(delivery.getId(), new BigDecimal("75.00")),
+                        new CycleKpiSelectionRequest(quality.getId(), new BigDecimal("25.00")))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].weightage").value(60.00))
-                .andExpect(jsonPath("$[1].weightage").value(40.00));
+                .andExpect(jsonPath("$[0].weightage").value(75.00))
+                .andExpect(jsonPath("$[1].weightage").value(25.00));
 
         List<CycleKpi> stored = cycleKpiRepository.findByCycle_IdOrderByIdAsc(cycleId);
         assertThat(stored).hasSize(2);
-        assertThat(stored.get(0).getWeightage()).isEqualByComparingTo("60.00");
-        assertThat(stored.get(1).getWeightage()).isEqualByComparingTo("40.00");
+        assertThat(stored.get(0).getWeightage()).isEqualByComparingTo("75.00");
+        assertThat(stored.get(1).getWeightage()).isEqualByComparingTo("25.00");
     }
 
     @Test
-    void aSingleKpiCanCarryTheWholeWeight() throws Exception {
+    void managerAndHrWeightsMustMeetTheirTargetsForEachJobCategory() throws Exception {
+        KpiMaster developerManagerKpi = kpiRepository.saveAndFlush(
+                categorizedKpi("Code Quality", JobCategory.SOFTWARE_DEVELOPER, KpiType.MANAGER));
+        KpiMaster developerHrKpi = kpiRepository.saveAndFlush(
+                categorizedKpi("Documentation", JobCategory.SOFTWARE_DEVELOPER, KpiType.HR));
+        KpiMaster testerManagerKpi = kpiRepository.saveAndFlush(
+                categorizedKpi("Test Coverage", JobCategory.QA_TESTER, KpiType.MANAGER));
+        KpiMaster testerHrKpi = kpiRepository.saveAndFlush(
+                categorizedKpi("Test Records", JobCategory.QA_TESTER, KpiType.HR));
+
+        mockMvc.perform(configure(List.of(
+                        new CycleKpiSelectionRequest(developerManagerKpi.getId(), new BigDecimal("75.00")),
+                        new CycleKpiSelectionRequest(developerHrKpi.getId(), new BigDecimal("25.00")),
+                        new CycleKpiSelectionRequest(testerManagerKpi.getId(), new BigDecimal("75.00")),
+                        new CycleKpiSelectionRequest(testerHrKpi.getId(), new BigDecimal("25.00")))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(4))
+                .andExpect(jsonPath("$[0].jobCategory").value("SOFTWARE_DEVELOPER"))
+                .andExpect(jsonPath("$[1].jobCategory").value("SOFTWARE_DEVELOPER"))
+                .andExpect(jsonPath("$[2].jobCategory").value("QA_TESTER"))
+                .andExpect(jsonPath("$[3].jobCategory").value("QA_TESTER"));
+
+        mockMvc.perform(configure(List.of(
+                        new CycleKpiSelectionRequest(developerManagerKpi.getId(), new BigDecimal("70.00")),
+                        new CycleKpiSelectionRequest(developerHrKpi.getId(), new BigDecimal("25.00")),
+                        new CycleKpiSelectionRequest(testerManagerKpi.getId(), new BigDecimal("75.00")),
+                        new CycleKpiSelectionRequest(testerHrKpi.getId(), new BigDecimal("25.00")))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(
+                        "For SOFTWARE_DEVELOPER, manager KPI weights must total 75% and HR KPI weights must total 25%."));
+
+        assertThat(cycleKpiRepository.findByCycle_IdOrderByIdAsc(cycleId))
+                .extracting(CycleKpi::getWeightage)
+                .containsExactly(
+                        new BigDecimal("75.00"), new BigDecimal("25.00"),
+                        new BigDecimal("75.00"), new BigDecimal("25.00"));
+    }
+
+    @Test
+    void managerOnlyIsRejected() throws Exception {
         mockMvc.perform(configure(List.of(
                         new CycleKpiSelectionRequest(delivery.getId(), new BigDecimal("100.00")))))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].weightage").value(100.00));
+                .andExpect(status().isBadRequest());
     }
 
     @Test
@@ -164,16 +193,16 @@ class HrCycleKpiConfigurationIntegrationTest {
 
         mockMvc.perform(configure(List.of(
                         new CycleKpiSelectionRequest(delivery.getId(), new BigDecimal("33.33")),
-                        new CycleKpiSelectionRequest(quality.getId(), new BigDecimal("33.33")),
-                        new CycleKpiSelectionRequest(third.getId(), new BigDecimal("33.34")))))
+                        new CycleKpiSelectionRequest(quality.getId(), new BigDecimal("25.00")),
+                        new CycleKpiSelectionRequest(third.getId(), new BigDecimal("41.67")))))
                 .andExpect(status().isOk());
     }
 
     @Test
     void configuringCycleWeightsDoesNotChangeMasterDefaults() throws Exception {
         mockMvc.perform(configure(List.of(
-                        new CycleKpiSelectionRequest(delivery.getId(), new BigDecimal("60.00")),
-                        new CycleKpiSelectionRequest(quality.getId(), new BigDecimal("40.00")))))
+                        new CycleKpiSelectionRequest(delivery.getId(), new BigDecimal("75.00")),
+                        new CycleKpiSelectionRequest(quality.getId(), new BigDecimal("25.00")))))
                 .andExpect(status().isOk());
 
         assertThat(kpiRepository.findById(delivery.getId()).orElseThrow().getDefaultWeightage())
@@ -221,20 +250,20 @@ class HrCycleKpiConfigurationIntegrationTest {
     @Test
     void partiallyConfiguredWeightsAreRejected() throws Exception {
         mockMvc.perform(configure(List.of(
-                        new CycleKpiSelectionRequest(delivery.getId(), new BigDecimal("60.00")),
+                        new CycleKpiSelectionRequest(delivery.getId(), new BigDecimal("75.00")),
                         new CycleKpiSelectionRequest(quality.getId(), null))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message")
-                        .value("KPI weightage must be set for every KPI or for none."));
+                        .value("Enter a weight for every KPI."));
     }
 
     @Test
     void weightsNotTotallingOneHundredAreRejected() throws Exception {
         mockMvc.perform(configure(List.of(
-                        new CycleKpiSelectionRequest(delivery.getId(), new BigDecimal("40.00")),
+                        new CycleKpiSelectionRequest(delivery.getId(), new BigDecimal("25.00")),
                         new CycleKpiSelectionRequest(quality.getId(), new BigDecimal("50.00")))))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("KPI weightages must total exactly 100.00."));
+                .andExpect(jsonPath("$.message").value("For OTHER, manager KPI weights must total 75% and HR KPI weights must total 25%."));
     }
 
     @Test
@@ -279,46 +308,45 @@ class HrCycleKpiConfigurationIntegrationTest {
     @Test
     void invalidReplacementLeavesThePreviousConfigurationUnchanged() throws Exception {
         mockMvc.perform(configure(List.of(
-                        new CycleKpiSelectionRequest(delivery.getId(), new BigDecimal("60.00")),
-                        new CycleKpiSelectionRequest(quality.getId(), new BigDecimal("40.00")))))
+                        new CycleKpiSelectionRequest(delivery.getId(), new BigDecimal("75.00")),
+                        new CycleKpiSelectionRequest(quality.getId(), new BigDecimal("25.00")))))
                 .andExpect(status().isOk());
 
         mockMvc.perform(configure(List.of(
                         new CycleKpiSelectionRequest(quality.getId(), new BigDecimal("70.00")))))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("KPI weightages must total exactly 100.00."));
+                .andExpect(jsonPath("$.message").value("For OTHER, manager KPI weights must total 75% and HR KPI weights must total 25%."));
 
         mockMvc.perform(authed(get("/api/hr/cycles/{id}/kpis", cycleId)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(2))
                 .andExpect(jsonPath("$[0].kpiId").value(delivery.getId()))
-                .andExpect(jsonPath("$[0].weightage").value(60.00))
+                .andExpect(jsonPath("$[0].weightage").value(75.00))
                 .andExpect(jsonPath("$[1].kpiId").value(quality.getId()))
-                .andExpect(jsonPath("$[1].weightage").value(40.00));
+                .andExpect(jsonPath("$[1].weightage").value(25.00));
     }
 
     @Test
     void fullReplacementRemovesDeselectedKpis() throws Exception {
         mockMvc.perform(configure(List.of(
-                        new CycleKpiSelectionRequest(delivery.getId(), null),
-                        new CycleKpiSelectionRequest(quality.getId(), null))))
+                        new CycleKpiSelectionRequest(delivery.getId(), new BigDecimal("75.00")),
+                        new CycleKpiSelectionRequest(quality.getId(), new BigDecimal("25.00")))))
                 .andExpect(status().isOk());
-
+        KpiMaster replacement = kpiRepository.saveAndFlush(kpi("New", "New KPI", "Delivery", "75.00"));
         mockMvc.perform(configure(List.of(
-                        new CycleKpiSelectionRequest(quality.getId(), null))))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(1))
-                .andExpect(jsonPath("$[0].kpiId").value(quality.getId()));
-
+                        new CycleKpiSelectionRequest(replacement.getId(), new BigDecimal("75.00")),
+                        new CycleKpiSelectionRequest(quality.getId(), new BigDecimal("25.00")))))
+                .andExpect(status().isOk());
         assertThat(cycleKpiRepository.findByCycle_IdOrderByIdAsc(cycleId))
                 .extracting(row -> row.getKpi().getId())
-                .containsExactly(quality.getId());
+                .containsExactlyInAnyOrder(replacement.getId(), quality.getId());
     }
 
     @Test
     void emptySelectionClearsTheConfiguration() throws Exception {
         mockMvc.perform(configure(List.of(
-                        new CycleKpiSelectionRequest(delivery.getId(), null))))
+                        new CycleKpiSelectionRequest(delivery.getId(), new BigDecimal("75.00")),
+                        new CycleKpiSelectionRequest(quality.getId(), new BigDecimal("25.00")))))
                 .andExpect(status().isOk());
 
         mockMvc.perform(configure(List.of()))
@@ -365,6 +393,13 @@ class HrCycleKpiConfigurationIntegrationTest {
         KpiMaster kpi = CycleTestData.kpi(name, description, category);
         kpi.setDefaultWeightage(defaultWeight == null ? null : new BigDecimal(defaultWeight));
         kpi.setCreatedBy(hrUser);
+        return kpi;
+    }
+
+    private KpiMaster categorizedKpi(String name, JobCategory jobCategory, KpiType kpiType) {
+        KpiMaster kpi = kpi(name, null, null, null);
+        kpi.setJobCategory(jobCategory);
+        kpi.setKpiType(kpiType);
         return kpi;
     }
 

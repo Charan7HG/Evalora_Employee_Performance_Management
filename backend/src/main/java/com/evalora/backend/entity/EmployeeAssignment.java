@@ -1,6 +1,7 @@
 package com.evalora.backend.entity;
 
 import com.evalora.backend.entity.enums.AssignmentStatus;
+import com.evalora.backend.entity.enums.JobCategory;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -49,6 +50,11 @@ public class EmployeeAssignment extends CompanyRecord {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "manager_id", nullable = false)
     private Employee manager;
+
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(name = "job_category", nullable = false, length = 40)
+    private JobCategory jobCategory = JobCategory.OTHER;
 
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.VARCHAR)

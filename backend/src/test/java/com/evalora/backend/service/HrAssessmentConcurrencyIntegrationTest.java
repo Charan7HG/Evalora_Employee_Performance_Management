@@ -145,7 +145,7 @@ class HrAssessmentConcurrencyIntegrationTest {
 
         KpiMaster delivery = kpiRepository.saveAndFlush(
                 CycleTestData.kpi("Delivery Quality", "Meets agreed deadlines.", "Delivery"));
-        delivery.setKpiType(KpiType.HR);
+        delivery.setKpiType(KpiType.MANAGER);
         delivery = kpiRepository.saveAndFlush(delivery);
         KpiMaster quality = kpiRepository.saveAndFlush(
                 CycleTestData.kpi("Quality", "Work meets the quality bar.", "Quality"));
@@ -154,11 +154,12 @@ class HrAssessmentConcurrencyIntegrationTest {
 
         Long cycleId = cycleService.create(CycleTestData.request("Annual 2026"), hrUser.getId()).id();
         cycleService.configureKpis(cycleId, new ConfigureCycleKpisRequest(List.of(
-                new CycleKpiSelectionRequest(delivery.getId(), new BigDecimal("60.00")),
-                new CycleKpiSelectionRequest(quality.getId(), new BigDecimal("40.00")))));
+                new CycleKpiSelectionRequest(delivery.getId(), new BigDecimal("75.00")),
+                new CycleKpiSelectionRequest(quality.getId(), new BigDecimal("25.00")))));
         cycleService.configureEmployees(cycleId, new ConfigureCycleEmployeesRequest(List.of(
                 new CycleEmployeeSelectionRequest(employee.getId(), manager.getId()))));
         cycleService.publish(cycleId);
+        CycleTestData.seedLegacyHrSnapshots(employeeKpiRepository);
 
         assignmentId = assignmentRepository.findByCycle_IdOrderByEmployee_IdAsc(cycleId).get(0).getId();
         List<EmployeeKpi> kpis = employeeKpiRepository.findByAssignment_IdOrderByIdAsc(assignmentId);

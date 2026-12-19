@@ -56,7 +56,7 @@ function AssessmentForm({ assessment, onRefresh }) {
 
   function validateRatings() {
     if (assessment.kpis.length === 0) {
-      return 'No KPI snapshots are assigned to this assessment.'
+      return 'No KPIs are assigned to this assessment.'
     }
     if (entries.some((entry) => {
       const rating = Number(entry.rating)
@@ -162,14 +162,14 @@ function AssessmentForm({ assessment, onRefresh }) {
         Your self-ratings are for your manager’s reference only. They do not contribute to your final performance score.
       </p>
       {assessment.kpis.length === 0 && (
-        <p className="management-empty">No KPI snapshots are assigned to this assessment.</p>
+        <p className="management-empty">No KPIs are assigned to this assessment.</p>
       )}
       <div className="self-assessment-kpis">
         {assessment.kpis.map((kpi) => {
           const entry = entries.find((item) => item.employeeKpiId === kpi.employeeKpiId)
           return (
-            <fieldset className="self-assessment-kpi" key={kpi.employeeKpiId} disabled={!editable || isSaving || isSubmitting}>
-              <legend>{kpi.name}</legend>
+            <fieldset aria-label={kpi.name} className="self-assessment-kpi" key={kpi.employeeKpiId} disabled={!editable || isSaving || isSubmitting}>
+              <h3 className="assessment-kpi-title">{kpi.name}</h3>
               {kpi.description && <p className="self-assessment-description">{kpi.description}</p>}
               <dl className="self-assessment-kpi-details">
                 {kpi.category && <div><dt>Category</dt><dd>{kpi.category}</dd></div>}

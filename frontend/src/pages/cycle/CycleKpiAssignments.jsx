@@ -1,4 +1,5 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import {
   configureCycleKpis,
   getCycleById,
@@ -8,13 +9,10 @@ import { getApiErrorMessage } from '../../api/axiosInstance.js'
 import { getKpis } from '../../api/kpiApi.js'
 import ManagementRequestState from '../../components/ManagementRequestState.jsx'
 import { useApiResource } from '../../hooks/useApiResource.js'
+import { getJobCategoryLabel } from '../../data/kpiCategories.js'
 
 function formatWeightage(weightage) {
   return weightage == null ? 'Unweighted' : `${Number(weightage).toFixed(2)}%`
-}
-
-function initialMode(assignedKpis) {
-  return assignedKpis.some((kpi) => kpi.weightage != null) ? 'weighted' : 'unweighted'
 }
 
 function centsFor(value) {
@@ -40,9 +38,7 @@ function summarizeWeightages(assignedKpis) {
   if (assignedKpis.length === 0) {
     return 'No weightage mode configured.'
   }
-  return assignedKpis.every((kpi) => kpi.weightage == null)
-    ? 'Unweighted — every KPI counts equally; no weightages are needed.'
-    : 'Weighted scoring — the configured weightages are applied.'
+  return 'Manager KPI weights must total 75%; HR KPI weights must total 25% for each job category.'
 }
 
 function AssignmentList({ assignedKpis }) {
@@ -58,7 +54,8 @@ function AssignmentList({ assignedKpis }) {
           <thead>
             <tr>
               <th scope="col">KPI</th>
-              <th scope="col">Category</th>
+              <th scope="col">Job category</th>
+              <th scope="col">KPI group</th>
               <th scope="col">Assessment</th>
               <th scope="col">Description</th>
               <th scope="col">Weightage</th>
@@ -66,8 +63,9 @@ function AssignmentList({ assignedKpis }) {
           </thead>
           <tbody>
             {assignedKpis.map((kpi) => (
-              <tr key={kpi.id}>
+              <tr key={kpi.kpiId}>
                 <td data-label="KPI">{kpi.name}</td>
+                <td data-label="Job category">{getJobCategoryLabel(kpi.jobCategory)}</td>
                 <td data-label="Category">{kpi.category || '—'}</td>
                 <td data-label="Assessment">{kpi.kpiType === 'HR' ? 'HR assessed' : 'Manager assessed'}</td>
                 <td data-label="Description" className="cycle-kpi-description">{kpi.description || '—'}</td>
@@ -84,10 +82,18 @@ function AssignmentList({ assignedKpis }) {
 export default function CycleKpiAssignments({
   cycleId,
   cycleStatus,
+  assignedEmployees,
+  openRequest,
   onCycleConflict,
   onAssignmentsChanged,
 }) {
-  const [manageOpen, setManageOpen] = useState(false)
+  const [editor, setEditor] = useState({ request: 0, open: false })
+  const manageOpen = editor.request !== openRequest || editor.open
+  function setManageOpen(open) {
+    setEditor({ request: openRequest, open })
+  }
+  const ready = assignedEmployees?.length > 0 && assignedEmployees.every((employee) => employee.jobCategory)
+  const sectionRef = useRef(null)
   const assignedLoader = useCallback(() => getCycleKpis(cycleId), [cycleId])
   const {
     data: assignedKpis,
@@ -96,13 +102,19 @@ export default function CycleKpiAssignments({
     retry: retryAssigned,
   } = useApiResource(assignedLoader, `cycle-kpis:${cycleId}`)
 
+  useEffect(() => {
+    if (openRequest > 0 && ready && editor.request !== openRequest) {
+      sectionRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+    }
+  }, [openRequest, ready, editor.request])
+
   async function handleConflict() {
     retryAssigned()
     await onCycleConflict()
   }
 
   return (
-    <section className="cycle-kpi-section" aria-labelledby="assigned-kpis-title">
+    <section className="cycle-kpi-section" aria-labelledby="assigned-kpis-title" ref={sectionRef}>
       <div className="cycle-section-heading">
         <div>
           <p className="dashboard-eyebrow">Cycle configuration</p>
@@ -112,8 +124,8 @@ export default function CycleKpiAssignments({
           <button
             className="secondary-button"
             type="button"
-            disabled={assignedLoading || Boolean(assignedError)}
-            onClick={() => setManageOpen((open) => !open)}
+            disabled={!ready || assignedLoading || Boolean(assignedError)}
+            onClick={() => setManageOpen(!manageOpen)}
           >
             {manageOpen ? 'Close KPI manager' : 'Manage KPIs'}
           </button>
@@ -137,11 +149,22 @@ export default function CycleKpiAssignments({
       {!assignedLoading && !assignedError && (
         <AssignmentList assignedKpis={Array.isArray(assignedKpis) ? assignedKpis : []} />
       )}
-      {manageOpen && Array.isArray(assignedKpis) && (
+      {cycleStatus === 'DRAFT' && !ready && (
+        <div className="field-hint">
+          Save employees with job categories first to see matching KPIs.
+          {assignedEmployees?.filter((row) => !row.jobCategory).map((row) => (
+            <p key={row.employeeId}>
+              <Link to={'/hr/employees/' + row.employeeId + '/edit'}>Set job category for {row.employeeName}</Link>
+            </p>
+          ))}
+        </div>
+      )}
+      {manageOpen && ready && Array.isArray(assignedKpis) && (
         <CycleKpiEditor
           key={cycleId}
           cycleId={cycleId}
           assignedKpis={Array.isArray(assignedKpis) ? assignedKpis : []}
+          assignedEmployees={Array.isArray(assignedEmployees) ? assignedEmployees : []}
           isEditable={cycleStatus === 'DRAFT'}
           onConflict={handleConflict}
           onSaved={retryAssigned}
@@ -155,6 +178,7 @@ export default function CycleKpiAssignments({
 function CycleKpiEditor({
   cycleId,
   assignedKpis,
+  assignedEmployees,
   isEditable,
   onConflict,
   onSaved,
@@ -175,37 +199,74 @@ function CycleKpiEditor({
     },
   ]))
   const [selection, setSelection] = useState(initialSelection)
-  const [mode, setMode] = useState(() => initialMode(assignedKpis))
   const [isSaving, setIsSaving] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
   const [successMessage, setSuccessMessage] = useState('')
   const availableKpis = Array.isArray(activeKpis) ? activeKpis : []
+  const assignedJobCategories = new Set(
+    assignedEmployees.map((employee) => employee.jobCategory || 'OTHER'),
+  )
+  const eligibleKpis = availableKpis.filter((kpi) => assignedJobCategories.has(kpi.jobCategory || 'OTHER'))
   const assignedByKpiId = new Map(assignedKpis.map((kpi) => [String(kpi.kpiId), kpi]))
   const availableByKpiId = new Map(availableKpis.map((kpi) => [String(kpi.id), kpi]))
+  const eligibleByKpiId = new Map(eligibleKpis.map((kpi) => [String(kpi.id), kpi]))
+  const categoryByKpiId = new Map(availableKpis.map((kpi) => [
+    String(kpi.id),
+    kpi.jobCategory || 'OTHER',
+  ]))
+  assignedKpis.forEach((kpi) => categoryByKpiId.set(String(kpi.kpiId), kpi.jobCategory || 'OTHER'))
   const options = [
     ...assignedKpis
-      .filter((kpi) => !availableByKpiId.has(String(kpi.kpiId)))
+      .filter((kpi) => !eligibleByKpiId.has(String(kpi.kpiId)))
       .map((kpi) => ({
         id: kpi.kpiId,
         name: kpi.name,
         category: kpi.category,
+        jobCategory: kpi.jobCategory || 'OTHER',
+        kpiType: kpi.kpiType,
         active: false,
         description: kpi.description,
       })),
-    ...availableKpis,
+    ...eligibleKpis,
   ]
   const selectedIds = Object.keys(selection)
-  const weightageErrors = mode === 'weighted'
-    ? Object.fromEntries(selectedIds.map((id) => [id, validateWeightage(selection[id].weightage)]))
-    : {}
-  const allWeightagesValid = Object.values(weightageErrors).every((message) => !message)
-  const weightageTotal = selectedIds.reduce(
-    (total, id) => total + (selection[id].weightage && !weightageErrors[id]
-      ? centsFor(selection[id].weightage)
-      : 0),
-    0,
+  const weightageErrors = Object.fromEntries(
+    selectedIds.map((id) => [id, validateWeightage(selection[id].weightage)]),
   )
-  const remainingCents = 10000 - weightageTotal
+  const allWeightagesValid = Object.values(weightageErrors).every((message) => !message)
+  const weightageTotals = new Map()
+  selectedIds.forEach((id) => {
+    const category = categoryByKpiId.get(id) || 'OTHER'
+    const type = availableByKpiId.get(id)?.kpiType
+      || assignedByKpiId.get(id)?.kpiType
+      || 'MANAGER'
+    const key = `${category}:${type}`
+    const value = selection[id].weightage && !weightageErrors[id]
+      ? centsFor(selection[id].weightage)
+      : 0
+    weightageTotals.set(key, (weightageTotals.get(key) || 0) + value)
+  })
+  const categoriesToValidate = assignedJobCategories.size > 0
+    ? assignedJobCategories
+    : new Set(selectedIds.map((id) => categoryByKpiId.get(id) || 'OTHER'))
+  const requiredTotals = Array.from(categoriesToValidate).flatMap((category) => (
+    ['MANAGER', 'HR'].map((type) => ({
+      category,
+      type,
+      total: weightageTotals.get(`${category}:${type}`) || 0,
+      expected: type === 'MANAGER' ? 7500 : 2500,
+    }))
+  ))
+  const allCategoryTotalsValid = requiredTotals.length > 0
+    && requiredTotals.every(({ total, expected }) => total === expected)
+  const missingKpiTypes = Array.from(assignedJobCategories).flatMap((category) => (
+    ['MANAGER', 'HR']
+      .filter((type) => !availableKpis.some((kpi) => (
+        (kpi.jobCategory || 'OTHER') === category
+        && (kpi.kpiType || 'MANAGER') === type
+      )))
+      .map((type) => ({ category, type }))
+  ))
 
   function toggleKpi(kpi, checked) {
     setErrorMessage('')
@@ -214,11 +275,14 @@ function CycleKpiEditor({
       const next = { ...current }
       const key = String(kpi.id)
       if (checked) {
+        const existingWeightage = assignedByKpiId.get(key)?.weightage
         next[key] = {
           kpiId: kpi.id,
-          weightage: mode === 'weighted' && assignedByKpiId.has(key)
-            ? String(assignedByKpiId.get(key).weightage ?? '')
-            : '',
+          weightage: existingWeightage != null
+            ? String(existingWeightage)
+            : kpi.defaultWeightage == null
+              ? ''
+              : String(kpi.defaultWeightage),
         }
       } else {
         delete next[key]
@@ -236,15 +300,6 @@ function CycleKpiEditor({
     }))
   }
 
-  function switchMode(nextMode) {
-    setMode(nextMode)
-    setErrorMessage('')
-    setSuccessMessage('')
-    setSelection((current) => Object.fromEntries(
-      Object.entries(current).map(([id, selected]) => [id, { ...selected, weightage: '' }]),
-    ))
-  }
-
   async function saveAssignments(event) {
     event.preventDefault()
     if (!isEditable) {
@@ -258,21 +313,26 @@ function CycleKpiEditor({
       return
     }
 
+    if (assignedJobCategories.size > 0 && selectedIds.some((id) => (
+      !assignedJobCategories.has(categoryByKpiId.get(id) || 'OTHER')
+    ))) {
+      setErrorMessage('Choose KPIs that match the job categories selected for employees.')
+      return
+    }
+
     const inactiveSelection = selectedIds.find((id) => !availableByKpiId.has(id))
     if (inactiveSelection) {
       setErrorMessage('Remove currently assigned KPIs that are no longer active before saving.')
       return
     }
 
-    if (mode === 'weighted') {
-      if (!allWeightagesValid) {
-        setErrorMessage(Object.values(weightageErrors).find(Boolean))
-        return
-      }
-      if (weightageTotal !== 10000) {
-        setErrorMessage(`Weightages must total exactly 100%. Current total: ${(weightageTotal / 100).toFixed(2)}%.`)
-        return
-      }
+    if (!allWeightagesValid) {
+      setErrorMessage(Object.values(weightageErrors).find(Boolean))
+      return
+    }
+    if (!allCategoryTotalsValid) {
+      setErrorMessage('Set manager KPI weights to 75% and HR KPI weights to 25% for each selected job category.')
+      return
     }
 
     setIsSaving(true)
@@ -286,7 +346,7 @@ function CycleKpiEditor({
 
       const kpis = selectedIds.map((id) => ({
         kpiId: selection[id].kpiId,
-        weightage: mode === 'weighted' ? Number(selection[id].weightage) : null,
+        weightage: Number(selection[id].weightage),
       }))
       await configureCycleKpis(cycleId, kpis)
       setSuccessMessage('Cycle KPI assignments saved successfully.')
@@ -308,7 +368,9 @@ function CycleKpiEditor({
     <form className="cycle-kpi-editor" onSubmit={saveAssignments} noValidate>
       <div className="cycle-kpi-editor-heading">
         <h3>Manage cycle KPIs</h3>
-        <p>Choose active KPIs. Saving replaces the cycle&apos;s full KPI selection.</p>
+        <p className="cycle-user-instructions">
+          Choose KPIs for this cycle. Saving replaces the current selection.
+        </p>
       </div>
 
       {errorMessage && <p className="management-message management-error" role="alert">{errorMessage}</p>}
@@ -319,40 +381,22 @@ function CycleKpiEditor({
         </p>
       )}
 
-      <fieldset className="cycle-kpi-mode" disabled={!isEditable || isSaving}>
-        <legend>Scoring weightage</legend>
-        <label>
-          <input
-            type="radio"
-            name="weightageMode"
-            value="weighted"
-            checked={mode === 'weighted'}
-            onChange={() => switchMode('weighted')}
-            disabled={!isEditable || isSaving}
-          />
-          Configure weightages
-        </label>
-        <label>
-          <input
-            type="radio"
-            name="weightageMode"
-            value="unweighted"
-            checked={mode === 'unweighted'}
-            onChange={() => switchMode('unweighted')}
-            disabled={isSaving}
-          />
-          Use equal/unweighted scoring
-        </label>
-        <p className="field-hint">Switching modes clears all weightage inputs.</p>
-        {mode === 'unweighted' && (
-          <p className="field-hint cycle-unweighted-note">
-            Equal/unweighted scoring averages every KPI at an equal share: each
-            rating counts the same, so no weightages are required and none need
-            to add up to 100%. Manager-assessed KPIs are still averaged into the
-            75% manager category and HR-assessed KPIs into the 25% HR category.
-          </p>
-        )}
-      </fieldset>
+      {assignedJobCategories.size > 0 && (
+        <p className="cycle-user-instructions">
+          Only KPIs matching the employees&apos; saved job categories can be selected.
+          Set manager KPI weights to 75% and HR KPI weights to 25% in each category.
+        </p>
+      )}
+
+      {missingKpiTypes.map(({ category, type }) => (
+        <p className="management-message management-error" key={`${category}:${type}`}>
+          No {type === 'HR' ? 'HR-assessed' : 'manager-assessed'} KPI is available for{' '}
+          {getJobCategoryLabel(category)}.{' '}
+          <Link state={{ cycleId }} to={`/hr/kpis/new?jobCategory=${category}&kpiType=${type}`}>
+            Add a {type === 'HR' ? 'HR' : 'manager'} KPI
+          </Link>
+        </p>
+      ))}
 
       <ManagementRequestState
         error={activeKpiError}
@@ -368,24 +412,32 @@ function CycleKpiEditor({
                 const key = String(kpi.id)
                 const selected = selection[key] != null
                 const isActive = availableByKpiId.has(key)
+                const isRelevant = eligibleByKpiId.has(key)
                 return (
                   <div className="cycle-kpi-option" key={key}>
                     <label className="cycle-kpi-choice">
                       <input
                         type="checkbox"
                         checked={selected}
-                        disabled={!isEditable || isSaving}
+                        disabled={!isEditable || isSaving || (!isRelevant && !selected)}
                         onChange={(event) => toggleKpi(kpi, event.target.checked)}
                       />
                       <span>
                         <strong>{kpi.name}</strong>
-                        <small>{kpi.category || 'No category'}</small>
+                        <small>{getJobCategoryLabel(kpi.jobCategory)}</small>
+                        {kpi.category && <small>{kpi.category}</small>}
                         <small>{kpi.kpiType === 'HR' ? 'HR assessed' : 'Manager assessed'}</small>
                         {assignedByKpiId.has(key) && isActive && <small>Already assigned</small>}
                         {!isActive && <small className="cycle-kpi-inactive">Currently assigned; no longer active. Remove to update.</small>}
+                        {!isRelevant && isActive && (
+                          <small className="cycle-kpi-inactive">
+                            Does not match an employee&apos;s saved job category. Remove it before saving.{' '}
+                            <Link to={`/hr/kpis/${kpi.id}/edit`}>Edit KPI category</Link>
+                          </small>
+                        )}
                       </span>
                     </label>
-                    {selected && mode === 'weighted' && (
+                    {selected && (
                       <label className="cycle-weightage-field">
                         Weightage (%)
                         <input
@@ -407,13 +459,16 @@ function CycleKpiEditor({
           )
       )}
 
-      {mode === 'weighted' && selectedIds.length > 0 && (
+      {selectedIds.length > 0 && (
         <div className="cycle-weightage-total" aria-live="polite">
-          <span>Total: {(weightageTotal / 100).toFixed(2)}%</span>
-          <span>Remaining: {(remainingCents / 100).toFixed(2)}%</span>
-          <strong className={weightageTotal === 10000 ? 'valid-total' : 'invalid-total'}>
-            {weightageTotal === 10000 ? 'Exactly 100%' : 'Total must equal 100%'}
-          </strong>
+          {requiredTotals.map(({ category, type, total, expected }) => (
+            <div className="cycle-weightage-category-total" key={`${category}:${type}`}>
+              <span>{getJobCategoryLabel(category)} — {type === 'HR' ? 'HR' : 'Manager'}: {(total / 100).toFixed(2)}%</span>
+              <strong className={total === expected ? 'valid-total' : 'invalid-total'}>
+                {total === expected ? `${expected / 100}% set` : `Must equal ${expected / 100}%`}
+              </strong>
+            </div>
+          ))}
         </div>
       )}
       <div className="management-actions">

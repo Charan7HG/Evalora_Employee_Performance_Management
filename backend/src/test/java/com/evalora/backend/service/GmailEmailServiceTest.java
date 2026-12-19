@@ -30,7 +30,7 @@ import static org.mockito.Mockito.when;
 class GmailEmailServiceTest {
 
     private static final String RECIPIENT = "asha.rao@evalora.local";
-    private static final String FROM_ADDRESS = "evalora.notifications@gmail.com";
+    private static final String FROM_ADDRESS = "notifications@example.test";
     private static final String FROM_NAME = "Evalora Notifications";
     private static final String OTP = "123456";
     private static final String ACTIVATION_URL =

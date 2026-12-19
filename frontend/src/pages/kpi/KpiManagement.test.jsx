@@ -21,6 +21,7 @@ vi.mock('../../api/kpiApi.js', () => ({
   getKpis: vi.fn(),
   getKpiById: vi.fn(),
   createKpi: vi.fn(),
+  createKpis: vi.fn(),
   updateKpi: vi.fn(),
   deactivateKpi: vi.fn(),
   reactivateKpi: vi.fn(),
@@ -44,6 +45,7 @@ const kpis = [
     name: 'Customer focus',
     description: 'Understand customer needs and deliver value.',
     category: 'Service',
+    jobCategory: 'OTHER',
     defaultWeightage: 12.5,
     active: true,
     createdById: 1,
@@ -55,6 +57,7 @@ const kpis = [
     name: 'Legacy process',
     description: null,
     category: 'Operations',
+    jobCategory: 'OTHER',
     defaultWeightage: null,
     active: false,
     createdById: 1,
@@ -81,6 +84,10 @@ describe('HR KPI management', () => {
     kpiApi.getKpis.mockResolvedValue(kpis)
     kpiApi.getKpiById.mockImplementation(async (id) => kpis.find((item) => item.id === Number(id)))
     kpiApi.createKpi.mockResolvedValue({ ...kpis[0], id: 10, name: 'New KPI' })
+    kpiApi.createKpis.mockResolvedValue([
+      { ...kpis[0], id: 10, name: 'Code Quality' },
+      { ...kpis[0], id: 11, name: 'Feature Delivery' },
+    ])
     kpiApi.updateKpi.mockResolvedValue(kpis[0])
     kpiApi.deactivateKpi.mockResolvedValue({ ...kpis[0], active: false })
     kpiApi.reactivateKpi.mockResolvedValue({ ...kpis[1], active: true })
@@ -165,45 +172,72 @@ describe('HR KPI management', () => {
     expect(await screen.findByText('Customer focus')).toBeTruthy()
   })
 
-  it('validates KPI fields and sends a trimmed accepted create payload', async () => {
+  it('selects suggested KPIs and enforces 75% manager and 25% HR weights', async () => {
     const user = userEvent.setup()
     renderApp('/hr/kpis/new')
 
-    await user.click(await screen.findByRole('button', { name: 'Create KPI' }))
-    expect((await screen.findByRole('alert')).textContent).toContain('KPI name is required')
-    expect(kpiApi.createKpi).not.toHaveBeenCalled()
+    await user.selectOptions(await screen.findByLabelText('Job category'), 'SOFTWARE_DEVELOPER')
+    await user.click(screen.getByRole('button', { name: 'Code Quality' }))
+    await user.click(screen.getByRole('button', { name: 'Feature Delivery' }))
+    await user.selectOptions(screen.getAllByLabelText('Assessment type')[1], 'HR')
 
-    await user.type(screen.getByLabelText(/KPI name/), '  Customer focus  ')
-    await user.type(screen.getByLabelText('Category'), ' Service ')
-    await user.type(screen.getByLabelText('Description'), '  Work with customers.  ')
-    await user.type(screen.getByLabelText(/Default weightage/), '12.345')
-    await user.click(screen.getByRole('button', { name: 'Create KPI' }))
-    expect((await screen.findByRole('alert')).textContent).toContain('at most 2 decimal places')
-    expect(kpiApi.createKpi).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Create selected KPIs' }))
+    expect((await screen.findByRole('alert')).textContent).toContain('Enter a weight')
+    expect(kpiApi.createKpis).not.toHaveBeenCalled()
 
-    await user.clear(screen.getByLabelText(/Default weightage/))
-    await user.type(screen.getByLabelText(/Default weightage/), '12.50')
-    await user.click(screen.getByRole('button', { name: 'Create KPI' }))
-    await waitFor(() => expect(kpiApi.createKpi).toHaveBeenCalledOnce())
-    expect(kpiApi.createKpi).toHaveBeenCalledWith({
-      name: 'Customer focus',
-      description: 'Work with customers.',
-      category: 'Service',
-      defaultWeightage: 12.5,
-      kpiType: 'MANAGER',
-    })
-    expect((await screen.findByRole('status')).textContent).toContain('KPI created successfully.')
+    await user.type(screen.getByLabelText('Code Quality weight'), '75')
+    await user.type(screen.getByLabelText('Feature Delivery weight'), '25')
+    expect(screen.getByText(/Manager: 75.00%/)).toBeTruthy()
+    expect(screen.getByText(/HR: 25.00%/)).toBeTruthy()
+
+    await user.click(screen.getByRole('button', { name: 'Create selected KPIs' }))
+    await waitFor(() => expect(kpiApi.createKpis).toHaveBeenCalledOnce())
+    expect(kpiApi.createKpis).toHaveBeenCalledWith([
+      {
+        name: 'Code Quality',
+        description: null,
+        category: null,
+        jobCategory: 'SOFTWARE_DEVELOPER',
+        defaultWeightage: 75,
+        kpiType: 'MANAGER',
+      },
+      {
+        name: 'Feature Delivery',
+        description: null,
+        category: null,
+        jobCategory: 'SOFTWARE_DEVELOPER',
+        defaultWeightage: 25,
+        kpiType: 'HR',
+      },
+    ])
   })
 
-  it.each(['0', '100.01'])('rejects invalid weightage %s', async (weightage) => {
+  it('adds and removes a custom KPI within the selected job category', async () => {
     const user = userEvent.setup()
     renderApp('/hr/kpis/new')
-    await user.type(await screen.findByLabelText(/KPI name/), 'Quality')
-    await user.type(screen.getByLabelText(/Default weightage/), weightage)
-    await user.click(screen.getByRole('button', { name: 'Create KPI' }))
+    await user.selectOptions(await screen.findByLabelText('Job category'), 'QA_TESTER')
+    await user.click(screen.getByRole('button', { name: '+ Add Custom KPI' }))
+    await user.type(screen.getByLabelText(/KPI name/), '  Regression Quality  ')
+    await user.type(screen.getByLabelText('Description'), '  Checks fixed issues.  ')
+    await user.type(screen.getByLabelText(/Default weight/), '100')
+    await user.click(screen.getByRole('button', { name: 'Add to selection' }))
 
-    expect((await screen.findByRole('alert')).textContent).toContain('greater than 0 and at most 100')
-    expect(kpiApi.createKpi).not.toHaveBeenCalled()
+    expect(screen.getByText('Regression Quality')).toBeTruthy()
+    expect(screen.getByText(/Manager: 100.00%/)).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Remove Regression Quality' }))
+    expect(screen.queryByText('Regression Quality')).toBeNull()
+  })
+
+  it.each(['0', '100.01', '12.345'])('rejects invalid custom weight %s', async (weightage) => {
+    const user = userEvent.setup()
+    renderApp('/hr/kpis/new')
+    await user.click(await screen.findByRole('button', { name: '+ Add Custom KPI' }))
+    await user.type(screen.getByLabelText(/KPI name/), 'Quality')
+    await user.type(screen.getByLabelText(/Default weight/), weightage)
+    await user.click(screen.getByRole('button', { name: 'Add to selection' }))
+
+    expect((await screen.findByRole('alert')).textContent).toContain('weight')
+    expect(kpiApi.createKpis).not.toHaveBeenCalled()
   })
 
   it('renders KPI details and links to edit', async () => {
@@ -219,9 +253,9 @@ describe('HR KPI management', () => {
     renderApp('/hr/kpis/8/edit')
 
     expect((await screen.findByLabelText(/KPI name/)).value).toBe('Customer focus')
-    expect(screen.getByLabelText('Category').value).toBe('Service')
-    await user.clear(screen.getByLabelText('Category'))
-    await user.type(screen.getByLabelText('Category'), 'Operations')
+    expect(screen.getByLabelText('KPI group (optional)').value).toBe('Service')
+    await user.clear(screen.getByLabelText('KPI group (optional)'))
+    await user.type(screen.getByLabelText('KPI group (optional)'), 'Operations')
     await user.click(screen.getByRole('button', { name: 'Save changes' }))
 
     await waitFor(() => expect(kpiApi.updateKpi).toHaveBeenCalledOnce())
@@ -229,6 +263,7 @@ describe('HR KPI management', () => {
       name: 'Customer focus',
       description: 'Understand customer needs and deliver value.',
       category: 'Operations',
+      jobCategory: 'OTHER',
       defaultWeightage: 12.5,
       kpiType: 'MANAGER',
     })
@@ -237,16 +272,20 @@ describe('HR KPI management', () => {
 
   it('displays API validation and duplicate-name conflict messages', async () => {
     const user = userEvent.setup()
-    kpiApi.createKpi.mockRejectedValue({
+    kpiApi.getKpis.mockResolvedValueOnce([{ name: 'Policy', kpiType: 'HR', defaultWeightage: 25 }])
+    kpiApi.createKpis.mockRejectedValue({
       response: { status: 409, data: { message: 'A KPI with this name already exists.' } },
     })
     renderApp('/hr/kpis/new')
 
-    await user.type(await screen.findByLabelText(/KPI name/), 'Customer focus')
-    await user.click(screen.getByRole('button', { name: 'Create KPI' }))
+    await user.click(await screen.findByRole('button', { name: '+ Add Custom KPI' }))
+    await user.type(screen.getByLabelText(/KPI name/), 'Customer focus')
+    await user.type(screen.getByLabelText(/Default weight/), '75')
+    await user.click(screen.getByRole('button', { name: 'Add to selection' }))
+    await user.click(screen.getByRole('button', { name: 'Create selected KPIs' }))
 
     expect(await screen.findByText('A KPI with this name already exists.')).toBeTruthy()
-    expect(kpiApi.createKpi).toHaveBeenCalledOnce()
+    expect(kpiApi.createKpis).toHaveBeenCalledOnce()
   })
 
   it('requires confirmation before deactivation and refreshes the list on success', async () => {

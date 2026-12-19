@@ -35,3 +35,7 @@ export function createCycle(payload) {
 export function updateCycle(cycleId, payload) {
   return apiClient.put(`/hr/cycles/${cycleId}`, payload).then(({ data }) => data)
 }
+
+export function deleteCycle(cycleId) {
+  return apiClient.delete(`/hr/cycles/${cycleId}`)
+}

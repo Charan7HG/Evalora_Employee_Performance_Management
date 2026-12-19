@@ -1,10 +1,10 @@
 # Evalora — Deployment Configuration
 
 This document lists the configuration contract Evalora expects from GitHub Actions/Jenkins, Docker, and Render. It
-contains **no secret values**. Actual Dockerfiles, Jenkinsfiles, and Render manifests are intentionally not part of
-this phase.
+contains **no secret values**. The Dockerfiles, Jenkinsfile, Render manifest, and Vercel configuration are included
+in the repository.
 
-Related: `docs/SETUP_GUIDE.md` (local development) and `docs/GITHUB_PREPARATION_AUDIT.md` (preparation audit).
+Related: `docs/SETUP_GUIDE.md` (local development).
 
 ---
 
@@ -147,7 +147,7 @@ them out of spam and make links trustworthy:
 
 ## 5. Flyway migrations
 
-- Canonical SQL lives in `database/migrations` (`V1`–`V9`).
+- Canonical SQL lives in `database/migrations` (`V1`–`V12`).
 - V9 widens `employees.department` to `VARCHAR(150)`, adds `EXPIRED` status and nullable `password_hash` for scrubbing on `hr_registration_requests`, adds `rate_limit_buckets`, and adds `email_outbox_messages`.
 - The Maven build copies `database/migrations/*.sql` to `db/migration` inside the jar.
 - Local default: `filesystem:../database/migrations` (run from `backend/`).
@@ -232,3 +232,28 @@ Password-reset OTPs and OTP rate-limit counters inside `PasswordService` are cur
 2. Reuse the existing `RateLimitStore` (`rate_limit_buckets`) for OTP request limits and resend cooldowns so limits survive restarts and work across multiple instances.
 3. Schedule periodic cleanup of expired/used `password_reset_otps` rows alongside `HrRegistrationMaintenanceService`.
 4. Alternatively, back OTPs and OTP counters with Redis (TTL-based atomic keys) if multi-region horizontal scaling is introduced.
+
+
+## Optional registration and mail controls
+
+The following settings use the application defaults when omitted. Rate limits apply to HR registration and resend requests. Keep scheduling enabled for retries and maintenance. Time units are part of the setting names.
+
+| Variable | Default |
+| --- | --- |
+| `EVALORA_HR_REG_IP_PER_HOUR` | `10` |
+| `EVALORA_HR_REG_IP_PER_DAY` | `30` |
+| `EVALORA_HR_REG_EMAIL_PER_HOUR` | `3` |
+| `EVALORA_HR_REG_EMAIL_PER_DAY` | `5` |
+| `EVALORA_HR_RESEND_COOLDOWN_SECONDS` | `60` |
+| `EVALORA_HR_RESEND_IP_PER_HOUR` | `15` |
+| `EVALORA_HR_RESEND_IP_PER_DAY` | `50` |
+| `EVALORA_HR_RESEND_EMAIL_PER_HOUR` | `5` |
+| `EVALORA_HR_RESEND_EMAIL_PER_DAY` | `10` |
+| `EVALORA_EMAIL_OUTBOX_ASYNC` | `true` |
+| `EVALORA_EMAIL_OUTBOX_MAX_ATTEMPTS` | `5` |
+| `EVALORA_EMAIL_OUTBOX_RETRY_DELAY_MS` | `60000` |
+| `EVALORA_EMAIL_OUTBOX_INITIAL_BACKOFF_SECONDS` | `60` |
+| `EVALORA_HR_REG_RETENTION_DAYS` | `90` |
+| `EVALORA_HR_REG_PENDING_APPROVAL_MAX_DAYS` | `30` |
+| `EVALORA_SCHEDULING_ENABLED` | `true` |
+| `EVALORA_MAINTENANCE_ENABLED` | `true` |

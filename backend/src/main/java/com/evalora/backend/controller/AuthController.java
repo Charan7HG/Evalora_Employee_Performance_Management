@@ -1,9 +1,6 @@
 package com.evalora.backend.controller;
 
 import com.evalora.backend.dto.*;
-import com.evalora.backend.entity.User;
-import com.evalora.backend.entity.enums.Role;
-import com.evalora.backend.exception.HrApiException;
 import com.evalora.backend.security.EvaloraPrincipal;
 import com.evalora.backend.security.SecurityErrorResponse;
 import com.evalora.backend.service.AuthService;

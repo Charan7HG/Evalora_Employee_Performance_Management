@@ -1,6 +1,7 @@
 package com.evalora.backend.dto;
 
 import com.evalora.backend.entity.enums.KpiType;
+import com.evalora.backend.entity.enums.JobCategory;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
@@ -36,11 +37,18 @@ public record CreateKpiRequest(
         BigDecimal defaultWeightage,
 
         /** MANAGER (default) or HR. Null means MANAGER on creation. */
-        KpiType kpiType) {
+        KpiType kpiType,
+
+        JobCategory jobCategory) {
 
     /** Backwards-compatible shape: a KPI created without a type is a manager KPI. */
     public CreateKpiRequest(String name, String description, String category, BigDecimal defaultWeightage) {
-        this(name, description, category, defaultWeightage, null);
+        this(name, description, category, defaultWeightage, null, JobCategory.OTHER);
+    }
+
+    public CreateKpiRequest(String name, String description, String category,
+                            BigDecimal defaultWeightage, KpiType kpiType) {
+        this(name, description, category, defaultWeightage, kpiType, JobCategory.OTHER);
     }
 
     /** Trims before Bean Validation, so a padded name is not treated as blank. */
@@ -48,6 +56,7 @@ public record CreateKpiRequest(
         name = name == null ? null : name.trim();
         description = trimToNull(description);
         category = trimToNull(category);
+        jobCategory = jobCategory == null ? JobCategory.OTHER : jobCategory;
     }
 
     private static String trimToNull(String value) {

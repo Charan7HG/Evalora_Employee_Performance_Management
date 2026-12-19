@@ -173,9 +173,11 @@ class ManagerAssessmentIntegrationTest {
         employeeToken = jwtService.generateToken(employee.getUser());
 
         cycleId = cycleService.create(CycleTestData.request("Annual 2026"), hrUser.getId()).id();
+        qualityMaster.setKpiType(KpiType.HR);
+        kpiRepository.saveAndFlush(qualityMaster);
         cycleService.configureKpis(cycleId, new ConfigureCycleKpisRequest(List.of(
-                new CycleKpiSelectionRequest(deliveryMaster.getId(), new BigDecimal("60.00")),
-                new CycleKpiSelectionRequest(qualityMaster.getId(), new BigDecimal("40.00")))));
+                new CycleKpiSelectionRequest(deliveryMaster.getId(), new BigDecimal("75.00")),
+                new CycleKpiSelectionRequest(qualityMaster.getId(), new BigDecimal("25.00")))));
         cycleService.configureEmployees(cycleId, new ConfigureCycleEmployeesRequest(List.of(
                 new CycleEmployeeSelectionRequest(employee.getId(), manager.getId()),
                 new CycleEmployeeSelectionRequest(otherEmployee.getId(), otherManager.getId()),
@@ -200,7 +202,8 @@ class ManagerAssessmentIntegrationTest {
         // not possible, so a separate DRAFT cycle with a roster row is created.
         Long draftCycleId = cycleService.create(CycleTestData.request("Draft 2026"), hrUser.getId()).id();
         cycleService.configureKpis(draftCycleId, new ConfigureCycleKpisRequest(List.of(
-                new CycleKpiSelectionRequest(deliveryMaster.getId(), null))));
+                new CycleKpiSelectionRequest(deliveryMaster.getId(), new BigDecimal("75.00")),
+                new CycleKpiSelectionRequest(qualityMaster.getId(), new BigDecimal("25.00")))));
         List<CycleEmployeeResponse> roster = cycleService.configureEmployees(draftCycleId,
                 new ConfigureCycleEmployeesRequest(List.of(
                         new CycleEmployeeSelectionRequest(employee.getId(), manager.getId()))));
@@ -367,8 +370,8 @@ class ManagerAssessmentIntegrationTest {
         Employee late = profile(Role.EMPLOYEE, "EMP-REV-4", "Late Larry");
         Long lateCycleId = cycleService.create(CycleTestData.request("Mid-Year 2026"), hrUser.getId()).id();
         cycleService.configureKpis(lateCycleId, new ConfigureCycleKpisRequest(List.of(
-                new CycleKpiSelectionRequest(deliveryMaster.getId(), new BigDecimal("60.00")),
-                new CycleKpiSelectionRequest(qualityMaster.getId(), new BigDecimal("40.00")))));
+                new CycleKpiSelectionRequest(deliveryMaster.getId(), new BigDecimal("75.00")),
+                new CycleKpiSelectionRequest(qualityMaster.getId(), new BigDecimal("25.00")))));
         cycleService.configureEmployees(lateCycleId, new ConfigureCycleEmployeesRequest(List.of(
                 new CycleEmployeeSelectionRequest(late.getId(), manager.getId()))));
         cycleService.publish(lateCycleId);
@@ -413,7 +416,7 @@ class ManagerAssessmentIntegrationTest {
         assertThat(delivery.name()).isEqualTo("Delivery Quality");
         assertThat(delivery.description()).isEqualTo("Meets agreed deadlines.");
         assertThat(delivery.category()).isEqualTo("Delivery");
-        assertThat(delivery.weightage()).isEqualByComparingTo("60.00");
+        assertThat(delivery.weightage()).isEqualByComparingTo("75.00");
         assertThat(delivery.selfRating()).isEqualTo(4);
         assertThat(delivery.selfComment()).isEqualTo("Delivered on time.");
         assertThat(delivery.managerRating()).isNull();
@@ -423,7 +426,7 @@ class ManagerAssessmentIntegrationTest {
                 .filter(kpi -> kpi.employeeKpiId().equals(secondEmployeeKpiId))
                 .findFirst().orElseThrow();
         assertThat(quality.selfRating()).isEqualTo(5);
-        assertThat(quality.weightage()).isEqualByComparingTo("40.00");
+        assertThat(quality.weightage()).isEqualByComparingTo("25.00");
 
         // The response must not leak the employee's account details.
         String body = mockMvc.perform(authed(get("/api/manager/assessments/{id}", assignmentId)))

@@ -9,6 +9,7 @@ import { getApiErrorMessage } from '../../api/axiosInstance.js'
 import ManagementRequestState from '../../components/ManagementRequestState.jsx'
 import { useApiResource } from '../../hooks/useApiResource.js'
 import { useConfirmation } from '../../hooks/useConfirmation.jsx'
+import { getJobCategoryLabel } from '../../data/kpiCategories.js'
 
 function formatWeightage(weightage) {
   return weightage == null ? 'Not set' : `${Number(weightage).toFixed(2)}%`
@@ -74,7 +75,8 @@ export default function KpiDetailPage() {
         <>
           <dl className="staff-details kpi-details">
             <div><dt>Name</dt><dd>{kpi.name}</dd></div>
-            <div><dt>Category</dt><dd>{kpi.category || 'Not provided'}</dd></div>
+            <div><dt>Job category</dt><dd>{getJobCategoryLabel(kpi.jobCategory)}</dd></div>
+            <div><dt>KPI group</dt><dd>{kpi.category || 'Not provided'}</dd></div>
             <div>
               <dt>Assessment</dt>
               <dd>{kpi.kpiType === 'HR' ? 'HR assessed' : 'Manager assessed'}</dd>

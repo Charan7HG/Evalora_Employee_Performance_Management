@@ -89,8 +89,8 @@ export default function HrResultListPage() {
       <p className="dashboard-eyebrow">HR workspace</p>
       <h1 id="hr-result-list-title">Results awaiting publication</h1>
       <p className="dashboard-intro">
-        Finalized results returned by the backend as eligible for publication. Bulk
-        publication applies only to eligible results in a published cycle.
+        Finalized results eligible for publication appear here. You can publish
+        eligible results once their performance cycle has been published.
         {' '}
         <Link to="/hr/results/browse">Browse results by cycle and department →</Link>
       </p>

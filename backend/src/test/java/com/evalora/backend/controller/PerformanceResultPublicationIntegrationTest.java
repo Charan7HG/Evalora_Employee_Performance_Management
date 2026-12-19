@@ -55,7 +55,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -152,7 +151,7 @@ class PerformanceResultPublicationIntegrationTest {
 
         deliveryKpi = kpiRepository.saveAndFlush(
                 CycleTestData.kpi("Delivery Quality", "Meets deadlines.", "Delivery"));
-        deliveryKpi.setKpiType(KpiType.HR);
+        deliveryKpi.setKpiType(KpiType.MANAGER);
         deliveryKpi = kpiRepository.saveAndFlush(deliveryKpi);
         qualityKpi = kpiRepository.saveAndFlush(
                 CycleTestData.kpi("Quality", "Meets the quality bar.", "Quality"));
@@ -161,13 +160,14 @@ class PerformanceResultPublicationIntegrationTest {
 
         cycleId = cycleService.create(CycleTestData.request("Publication 2026"), hrUser.getId()).id();
         cycleService.configureKpis(cycleId, new ConfigureCycleKpisRequest(List.of(
-                new CycleKpiSelectionRequest(deliveryKpi.getId(), new BigDecimal("60.00")),
-                new CycleKpiSelectionRequest(qualityKpi.getId(), new BigDecimal("40.00")))));
+                new CycleKpiSelectionRequest(deliveryKpi.getId(), new BigDecimal("75.00")),
+                new CycleKpiSelectionRequest(qualityKpi.getId(), new BigDecimal("25.00")))));
         cycleService.configureEmployees(cycleId, new ConfigureCycleEmployeesRequest(List.of(
                 new CycleEmployeeSelectionRequest(employee.getId(), originalManager.getId()),
                 new CycleEmployeeSelectionRequest(secondEmployee.getId(), originalManager.getId()),
                 new CycleEmployeeSelectionRequest(thirdEmployee.getId(), originalManager.getId()))));
         cycleService.publish(cycleId);
+        CycleTestData.seedLegacyHrSnapshots(employeeKpiRepository);
 
         Map<Long, Long> assignmentsByEmployee = assignmentRepository
                 .findByCycle_IdOrderByEmployee_IdAsc(cycleId).stream()

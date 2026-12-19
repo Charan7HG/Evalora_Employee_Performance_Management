@@ -60,7 +60,7 @@ export default function HrVerifyEmailPage() {
         const kind = classifyVerifyError(error)
         if (kind === 'temporary') {
           setMessage(
-            'We could not reach the server to verify your email right now. Your link has not been used—please try again.',
+            'We could not verify your email right now. Your link has not been used—please try again.',
           )
         } else if (kind === 'rate_limited') {
           setMessage(

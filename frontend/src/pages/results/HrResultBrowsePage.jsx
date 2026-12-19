@@ -81,7 +81,7 @@ export default function HrResultBrowsePage() {
     const employee = result.employee || {}
     const departmentMatches = !department || employee.department === department
     const searchMatches = !searchTerm
-      || [employee.fullName, employee.employeeCode, employee.department, employee.designation]
+      || [employee.fullName, employee.employeeCode]
         .filter(Boolean)
         .some((value) => value.toLocaleLowerCase().includes(searchTerm))
     return departmentMatches && searchMatches
@@ -161,7 +161,7 @@ export default function HrResultBrowsePage() {
             type="search"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search by name, code or designation"
+            placeholder="Search by name or code"
             aria-label="Search employees"
           />
         </label>

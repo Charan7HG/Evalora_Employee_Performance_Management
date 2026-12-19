@@ -25,5 +25,6 @@ public record StaffResponse(
         Long managerId,
         String managerName,
         OffsetDateTime createdAt,
-        OffsetDateTime updatedAt) {
+        OffsetDateTime updatedAt,
+        String jobCategory) {
 }

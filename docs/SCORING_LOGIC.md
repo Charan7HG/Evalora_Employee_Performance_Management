@@ -1,84 +1,30 @@
 # Scoring logic
 
-Scoring runs only when HR submits an eligible assignment in
-`HR_REVIEW_PENDING`. All values and intermediate arithmetic use `BigDecimal`.
-The employee self-rating is stored for context and has no scoring weight.
+## Assessment groups
 
-## KPI classification (Phase 5C)
+The backend calculates scores in `PerformanceScoreCalculator` from the KPI snapshots frozen at publication.
+Self-ratings and comments provide context and carry no weight. Managers rate all KPIs. HR also rates the
+HR-assessed ones.
 
-Every KPI master row and every frozen `employee_kpis` snapshot carries a
-`kpi_type` of `MANAGER` or `HR`, so the two evaluation responsibilities stay
-separate:
+| Group | Score for each KPI | Share of overall score |
+| --- | --- | --- |
+| Manager | Manager rating | 75% |
+| HR | Arithmetic mean of manager and HR ratings | 25% |
 
-| KPI type | Rated by manager | Rated by HR | Scoring input |
-|---|---|---|---|
-| `MANAGER` | required | required | `manager × 0.75 + hr × 0.25` |
-| `HR` | never (rejected by the backend) | required | `hr` only |
+## Calculation
 
-Rows created before Phase 5C are classified `MANAGER` by the V4 migration, so
-their score is unchanged. Published and finalized results are never rescored.
+New cycles require positive weights with up to two decimal places. For each job category, manager KPIs must
+total 75 and HR KPIs 25. The service calculates each group mean as the sum of the scores multiplied by their
+weights, divided by the group's weight total. It uses decimal arithmetic and rounds group means to four
+decimal places. The overall score is the manager group mean multiplied by 0.75 plus the HR group mean
+multiplied by 0.25, rounded to two decimal places with `HALF_UP`.
 
-A manager can only view and rate `MANAGER` KPIs; sending an HR-assessed KPI in a
-manager draft or submission fails with
-`HR-assessed KPIs cannot be rated by the manager.` HR can only rate HR-assessed
-KPIs and never writes manager rating columns, so manager values cannot be
-overwritten during HR review.
+For example, a manager KPI rated 4 scores 4.00. An HR KPI rated 4 by the manager and 5 by HR scores 4.50.
+With one KPI in each group, the overall score is 4.125, which rounds to **4.13**.
 
-## Per-KPI score
-
-For each frozen manager-assessed employee KPI:
-
-```text
-final KPI score = manager rating × 0.75 + HR rating × 0.25
-```
-
-For each HR-assessed KPI the final KPI score is the HR rating itself.
-
-Both ratings are required integers from 1 through 5. Missing or invalid ratings
-reject finalization; they are never treated as zero. These coefficients and
-integer ratings produce an exact score with two decimal places. No
-intermediate rounding is performed.
-
-Examples:
-
-| Manager | HR | Final KPI score |
-|---:|---:|---:|
-| 4 | 5 | 4.25 |
-| 3 | 4 | 3.25 |
-| 1 | 1 | 1.00 |
-| 5 | 5 | 5.00 |
-
-## Overall score mode
-
-The scoring mode is selected from the frozen `employee_kpis.weightage` values.
-There is no fallback between modes.
-
-### Weighted
-
-Weighted mode is valid only when every KPI has a weightage, each weight is
-greater than 0 and no greater than 100, and the total is exactly 100.00:
-
-```text
-overall = sum(final KPI score × weightage) / 100
-```
-
-The weighted total is calculated exactly and only the final overall score is
-rounded to two decimal places using `HALF_UP`.
-
-For example, scores `4.25`, `3.50`, and `4.00` with weights `40.00`, `30.00`,
-and `30.00` produce `3.95`.
-
-### Average
-
-Average mode is valid only when every KPI weightage is `NULL`:
-
-```text
-overall = sum(final KPI scores) / number of KPIs
-```
-
-The final division is rounded to two decimal places using `HALF_UP`. For
-example, `4.25`, `3.50`, and `4.00` produce `3.92` from the exact average
-`3.9166…`. An exact halfway value such as `4.125` rounds to `4.13`.
+Historical snapshots with all weights absent use the arithmetic mean within each group. When only one group
+exists in a historical review, its mean supplies the entire score. These compatibility rules do not allow HR
+to create a new unweighted or single-group cycle.
 
 ### Rejected configurations
 

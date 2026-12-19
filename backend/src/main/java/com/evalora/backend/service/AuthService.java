@@ -2,8 +2,10 @@ package com.evalora.backend.service;
 
 import com.evalora.backend.dto.AuthUserResponse;
 import com.evalora.backend.dto.LoginResponse;
+import com.evalora.backend.entity.Company;
 import com.evalora.backend.entity.Employee;
 import com.evalora.backend.entity.User;
+import com.evalora.backend.repository.CompanyRepository;
 import com.evalora.backend.repository.EmployeeRepository;
 import com.evalora.backend.repository.UserRepository;
 import com.evalora.backend.security.JwtProperties;
@@ -37,17 +39,20 @@ public class AuthService {
 
     private final UserRepository userRepository;
     private final EmployeeRepository employeeRepository;
+    private final CompanyRepository companyRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final JwtProperties jwtProperties;
 
     public AuthService(UserRepository userRepository,
                        EmployeeRepository employeeRepository,
+                       CompanyRepository companyRepository,
                        PasswordEncoder passwordEncoder,
                        JwtService jwtService,
                        JwtProperties jwtProperties) {
         this.userRepository = userRepository;
         this.employeeRepository = employeeRepository;
+        this.companyRepository = companyRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.jwtProperties = jwtProperties;
@@ -117,7 +122,10 @@ public class AuthService {
         String fullName = employeeRepository.findByUser_Id(user.getId())
                 .map(Employee::getFullName)
                 .orElse(null);
-        return AuthUserResponse.from(user, fullName);
+        String companyName = user.getCompanyId() == null
+                ? null
+                : companyRepository.findById(user.getCompanyId()).map(Company::getName).orElse(null);
+        return AuthUserResponse.from(user, fullName, companyName);
     }
 
     private static boolean isLockActive(User user, OffsetDateTime now) {

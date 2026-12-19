@@ -138,6 +138,7 @@ class E2eCaptureWorkflowIntegrationTest {
         request.put("designation", "Developer");
         request.put("joiningDate", LocalDate.of(2026, 1, 5).toString());
         request.put("managerId", managerId);
+        if (route.endsWith("/employees")) request.put("jobCategory", "SOFTWARE_DEVELOPER");
 
         MvcResult result = mockMvc.perform(authed(post(route), hrToken)
                         .contentType(MediaType.APPLICATION_JSON)

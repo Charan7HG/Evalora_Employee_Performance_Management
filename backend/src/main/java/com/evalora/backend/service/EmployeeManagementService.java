@@ -12,6 +12,7 @@ import com.evalora.backend.entity.enums.StaffStatus;
 import com.evalora.backend.exception.HrApiException;
 import com.evalora.backend.exception.HrErrorType;
 import com.evalora.backend.repository.EmployeeManagerAssignmentRepository;
+import com.evalora.backend.repository.EmployeeAssignmentRepository;
 import com.evalora.backend.repository.EmployeeRepository;
 import com.evalora.backend.repository.UserRepository;
 import com.evalora.backend.repository.ActivationTokenRepository;
@@ -21,7 +22,6 @@ import com.evalora.backend.util.ActivationLinkBuilder;
 import org.hibernate.exception.ConstraintViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
@@ -64,6 +64,7 @@ public class EmployeeManagementService {
     private final UserRepository userRepository;
     private final EmployeeRepository employeeRepository;
     private final EmployeeManagerAssignmentRepository assignmentRepository;
+    private final EmployeeAssignmentRepository cycleAssignmentRepository;
     private final PasswordEncoder passwordEncoder;
     private final ActivationTokenRepository activationTokenRepository;
     private final EmailService emailService;
@@ -73,6 +74,7 @@ public class EmployeeManagementService {
 public EmployeeManagementService(UserRepository userRepository,
                                  EmployeeRepository employeeRepository,
                                  EmployeeManagerAssignmentRepository assignmentRepository,
+                                 EmployeeAssignmentRepository cycleAssignmentRepository,
                                  PasswordEncoder passwordEncoder,
                                  ActivationTokenRepository activationTokenRepository,
                                  EmailService emailService,
@@ -81,6 +83,7 @@ public EmployeeManagementService(UserRepository userRepository,
         this.userRepository = userRepository;
         this.employeeRepository = employeeRepository;
         this.assignmentRepository = assignmentRepository;
+        this.cycleAssignmentRepository = cycleAssignmentRepository;
         this.passwordEncoder = passwordEncoder;
         this.activationTokenRepository = activationTokenRepository;
         this.emailService = emailService;
@@ -102,18 +105,16 @@ public EmployeeManagementService(UserRepository userRepository,
     }
 
     private StaffResponse create(CreateStaffRequest request, Role role, Long hrUserId) {
+        if (role == Role.EMPLOYEE && request.jobCategory() == null) {
+            throw invalid("An employee job category is required.");
+        }
         if (role == Role.MANAGER && request.managerId() != null) {
             throw invalid("Managers cannot be assigned a manager in v1.");
         }
 
         String email = EmailNormalizer.normalize(request.email());
-        String employeeCode = request.employeeCode().trim();
-
         if (userRepository.existsByEmailIgnoreCase(email)) {
             throw conflict("An account with this email already exists.");
-        }
-        if (employeeRepository.existsByEmployeeCodeIgnoreCase(employeeCode)) {
-            throw conflict("An employee with this code already exists.");
         }
 
         Employee manager = null;
@@ -140,6 +141,7 @@ public EmployeeManagementService(UserRepository userRepository,
         user.setRole(role);
         user.setEnabled(false);
         user = saveUser(user);
+        String employeeCode = generateEmployeeCode(role, user.getId(), user.getCompanyId());
 
         // Generate a cryptographically secure activation token (32 bytes)
         String rawToken = PasswordResetTokenUtil.generate();
@@ -158,6 +160,7 @@ public EmployeeManagementService(UserRepository userRepository,
         employee.setFullName(fullName(request.firstName(), request.lastName()));
         employee.setDepartment(trimToNull(request.department()));
         employee.setDesignation(trimToNull(request.designation()));
+        employee.setJobCategory(role == Role.EMPLOYEE ? request.jobCategory() : null);
         employee.setJoiningDate(request.joiningDate());
         employee.setStatus(StaffStatus.ACTIVE);
         employee.setManager(manager);
@@ -245,22 +248,24 @@ public EmployeeManagementService(UserRepository userRepository,
         Employee employee = lockProfile(profileId, role);
 
         String email = EmailNormalizer.normalize(request.email());
-        String employeeCode = request.employeeCode().trim();
         User user = employee.getUser();
 
         if (!email.equals(user.getEmail()) && userRepository.existsByEmailIgnoreCase(email)) {
             throw conflict("An account with this email already exists.");
         }
-        if (!employeeCode.equalsIgnoreCase(employee.getEmployeeCode())
-                && employeeRepository.existsByEmployeeCodeIgnoreCase(employeeCode)) {
-            throw conflict("An employee with this code already exists.");
+        if (role == Role.EMPLOYEE && request.jobCategory() == null) {
+            throw invalid("An employee job category is required.");
         }
-
         user.setEmail(email);
-        employee.setEmployeeCode(employeeCode);
         employee.setFullName(fullName(request.firstName(), request.lastName()));
         employee.setDepartment(trimToNull(request.department()));
         employee.setDesignation(trimToNull(request.designation()));
+        if (request.jobCategory() != null) {
+            employee.setJobCategory(request.jobCategory());
+            cycleAssignmentRepository.updateDraftJobCategoryForEmployee(
+                    employee.getId(), employee.getCompanyId(), request.jobCategory(),
+                    com.evalora.backend.entity.enums.CycleStatus.DRAFT);
+        }
         employee.setJoiningDate(request.joiningDate());
 
         saveUser(user);
@@ -560,6 +565,21 @@ public EmployeeManagementService(UserRepository userRepository,
         return false;
     }
 
+    private String generateEmployeeCode(Role role, Long userId, Long companyId) {
+        String prefix = role == Role.MANAGER ? "MGR" : "EMP";
+        String base = prefix + "-" + String.format("%04d", userId);
+        if (!employeeRepository.existsByCompanyIdAndEmployeeCodeIgnoreCase(companyId, base)) {
+            return base;
+        }
+        for (int suffix = 2; suffix < 100; suffix++) {
+            String candidate = base + "-" + suffix;
+            if (!employeeRepository.existsByCompanyIdAndEmployeeCodeIgnoreCase(companyId, candidate)) {
+                return candidate;
+            }
+        }
+        throw conflict("Unable to generate a unique employee code. Please try again.");
+    }
+
     private Employee saveEmployee(Employee employee) {
         try {
             return employeeRepository.saveAndFlush(employee);
@@ -586,7 +606,8 @@ public EmployeeManagementService(UserRepository userRepository,
                 manager == null ? null : manager.getId(),
                 manager == null ? null : manager.getFullName(),
                 employee.getCreatedAt(),
-                employee.getUpdatedAt());
+                employee.getUpdatedAt(),
+                employee.getJobCategory() == null ? null : employee.getJobCategory().name());
     }
 
     private static String fullName(String firstName, String lastName) {

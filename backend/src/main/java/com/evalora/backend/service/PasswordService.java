@@ -2,7 +2,6 @@ package com.evalora.backend.service;
 
 import com.evalora.backend.dto.*;
 import com.evalora.backend.entity.*;
-import com.evalora.backend.entity.enums.Role;
 import com.evalora.backend.repository.*;
 import com.evalora.backend.util.*;
 import org.slf4j.Logger;

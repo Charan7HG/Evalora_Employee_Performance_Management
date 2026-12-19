@@ -1,5 +1,6 @@
 package com.evalora.backend.service;
 
+import com.evalora.backend.entity.enums.KpiType;
 import com.evalora.backend.dto.ConfigureCycleEmployeesRequest;
 import com.evalora.backend.dto.ConfigureCycleKpisRequest;
 import com.evalora.backend.dto.CycleEmployeeResponse;
@@ -129,9 +130,11 @@ class SelfAssessmentDataIntegrityIntegrationTest {
 
         Long cycleId = cycleService.create(CycleTestData.request("Annual 2026"), hrUser.getId()).id();
         this.cycleId = cycleId;
+        qualityMaster.setKpiType(KpiType.HR);
+        kpiRepository.saveAndFlush(qualityMaster);
         cycleService.configureKpis(cycleId, new ConfigureCycleKpisRequest(List.of(
-                new CycleKpiSelectionRequest(deliveryMaster.getId(), new BigDecimal("60.00")),
-                new CycleKpiSelectionRequest(qualityMaster.getId(), new BigDecimal("40.00")))));
+                new CycleKpiSelectionRequest(deliveryMaster.getId(), new BigDecimal("75.00")),
+                new CycleKpiSelectionRequest(qualityMaster.getId(), new BigDecimal("25.00")))));
         cycleService.configureEmployees(cycleId, new ConfigureCycleEmployeesRequest(List.of(
                 new CycleEmployeeSelectionRequest(employee.getId(), manager.getId()),
                 new CycleEmployeeSelectionRequest(otherEmployee.getId(), manager.getId()))));
@@ -147,7 +150,8 @@ class SelfAssessmentDataIntegrityIntegrationTest {
 
         Long draftCycleId = cycleService.create(CycleTestData.request("Draft 2026"), hrUser.getId()).id();
         cycleService.configureKpis(draftCycleId, new ConfigureCycleKpisRequest(List.of(
-                new CycleKpiSelectionRequest(deliveryMaster.getId(), null))));
+                new CycleKpiSelectionRequest(deliveryMaster.getId(), new BigDecimal("75.00")),
+                new CycleKpiSelectionRequest(qualityMaster.getId(), new BigDecimal("25.00")))));
         List<CycleEmployeeResponse> roster = cycleService.configureEmployees(draftCycleId,
                 new ConfigureCycleEmployeesRequest(List.of(
                         new CycleEmployeeSelectionRequest(employee.getId(), manager.getId()))));
@@ -385,7 +389,7 @@ class SelfAssessmentDataIntegrityIntegrationTest {
         assertThat(snapshot.name()).isEqualTo("Delivery Quality");
         assertThat(snapshot.description()).isEqualTo("Meets agreed deadlines.");
         assertThat(snapshot.category()).isEqualTo("Delivery");
-        assertThat(snapshot.weightage()).isEqualByComparingTo("60.00");
+        assertThat(snapshot.weightage()).isEqualByComparingTo("75.00");
         assertThat(snapshot.rating()).isEqualTo(4);
         assertThat(snapshot.comment()).isEqualTo("My own words.");
 

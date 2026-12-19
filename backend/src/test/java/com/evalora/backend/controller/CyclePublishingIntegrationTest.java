@@ -14,6 +14,8 @@ import com.evalora.backend.entity.KpiMaster;
 import com.evalora.backend.entity.PerformanceCycle;
 import com.evalora.backend.entity.User;
 import com.evalora.backend.entity.enums.CycleStatus;
+import com.evalora.backend.entity.enums.JobCategory;
+import com.evalora.backend.entity.enums.KpiType;
 import com.evalora.backend.entity.enums.Role;
 import com.evalora.backend.entity.enums.StaffStatus;
 import com.evalora.backend.exception.HrApiException;
@@ -106,6 +108,11 @@ class CyclePublishingIntegrationTest {
         quality = kpiRepository.saveAndFlush(
                 CycleTestData.kpi("Quality", "Work meets the quality bar.", "Quality"));
 
+        employee.setJobCategory(JobCategory.OTHER);
+        secondEmployee.setJobCategory(JobCategory.OTHER);
+        employeeRepository.saveAllAndFlush(List.of(employee, secondEmployee));
+        quality.setKpiType(KpiType.HR);
+        kpiRepository.saveAndFlush(quality);
         cycleId = cycleService.create(CycleTestData.request("Annual 2026"), hrUser.getId()).id();
     }
 
@@ -123,7 +130,7 @@ class CyclePublishingIntegrationTest {
 
     @Test
     void publishingWithoutEmployeesIsRejected() {
-        configureKpis("60.00", "40.00");
+        configureKpis("75.00", "25.00");
 
         assertThatThrownBy(() -> cycleService.publish(cycleId))
                 .isInstanceOf(HrApiException.class)
@@ -132,8 +139,95 @@ class CyclePublishingIntegrationTest {
     }
 
     @Test
+    void publishedSnapshotsIncludeOnlyKpisForEachEmployeesJobCategory() {
+        employee.setJobCategory(JobCategory.SOFTWARE_DEVELOPER);
+        secondEmployee.setJobCategory(JobCategory.QA_TESTER);
+        employeeRepository.saveAllAndFlush(List.of(employee, secondEmployee));
+        delivery.setJobCategory(JobCategory.SOFTWARE_DEVELOPER);
+        quality.setJobCategory(JobCategory.QA_TESTER);
+        quality.setKpiType(KpiType.MANAGER);
+        KpiMaster developerHr = kpiRepository.saveAndFlush(
+                categorizedKpi("Developer Collaboration", JobCategory.SOFTWARE_DEVELOPER, KpiType.HR));
+        KpiMaster testerHr = kpiRepository.saveAndFlush(
+                categorizedKpi("Test Evidence", JobCategory.QA_TESTER, KpiType.HR));
+        kpiRepository.saveAllAndFlush(List.of(delivery, quality));
+        cycleService.configureKpis(cycleId, new ConfigureCycleKpisRequest(List.of(
+                new CycleKpiSelectionRequest(delivery.getId(), new BigDecimal("75.00")),
+                new CycleKpiSelectionRequest(developerHr.getId(), new BigDecimal("25.00")),
+                new CycleKpiSelectionRequest(quality.getId(), new BigDecimal("75.00")),
+                new CycleKpiSelectionRequest(testerHr.getId(), new BigDecimal("25.00")))));
+        List<CycleEmployeeResponse> configuredEmployees = cycleService.configureEmployees(
+                cycleId, new ConfigureCycleEmployeesRequest(List.of(
+                new CycleEmployeeSelectionRequest(employee.getId(), manager.getId(),
+                        JobCategory.QA_TESTER),
+                new CycleEmployeeSelectionRequest(secondEmployee.getId(), manager.getId(),
+                        JobCategory.SOFTWARE_DEVELOPER))));
+        assertThat(configuredEmployees)
+                .extracting(CycleEmployeeResponse::jobCategory)
+                .containsExactly(JobCategory.SOFTWARE_DEVELOPER.name(), JobCategory.QA_TESTER.name());
+
+        cycleService.publish(cycleId);
+
+        Map<Long, Long> employeeByAssignmentId = assignmentRepository
+                .findByCycle_IdOrderByEmployee_IdAsc(cycleId).stream()
+                .collect(Collectors.toMap(EmployeeAssignment::getId, assignment -> assignment.getEmployee().getId()));
+        Map<Long, List<String>> assignedKpiNames = employeeKpiRepository.findAll().stream()
+                .collect(Collectors.groupingBy(
+                        snapshot -> employeeByAssignmentId.get(snapshot.getAssignment().getId()),
+                        Collectors.mapping(EmployeeKpi::getKpiName, Collectors.toList())));
+        assertThat(assignedKpiNames.get(employee.getId()))
+                .containsExactlyInAnyOrder("Delivery Quality", "Developer Collaboration");
+        assertThat(assignedKpiNames.get(secondEmployee.getId()))
+                .containsExactlyInAnyOrder("Quality", "Test Evidence");
+        assertThat(employeeKpiRepository.count()).isEqualTo(4);
+    }
+
+    @Test
+    void publishingIsRejectedWhenAnEmployeesJobCategoryHasNoKpis() {
+        employee.setJobCategory(JobCategory.SOFTWARE_DEVELOPER);
+        secondEmployee.setJobCategory(JobCategory.QA_TESTER);
+        employeeRepository.saveAllAndFlush(List.of(employee, secondEmployee));
+        delivery.setJobCategory(JobCategory.SOFTWARE_DEVELOPER);
+        KpiMaster developerHr = kpiRepository.saveAndFlush(
+                categorizedKpi("Developer Collaboration", JobCategory.SOFTWARE_DEVELOPER, KpiType.HR));
+        kpiRepository.saveAndFlush(delivery);
+        cycleService.configureKpis(cycleId, new ConfigureCycleKpisRequest(List.of(
+                new CycleKpiSelectionRequest(delivery.getId(), new BigDecimal("75.00")),
+                new CycleKpiSelectionRequest(developerHr.getId(), new BigDecimal("25.00")))));
+        cycleService.configureEmployees(cycleId, new ConfigureCycleEmployeesRequest(List.of(
+                new CycleEmployeeSelectionRequest(employee.getId(), manager.getId(),
+                        JobCategory.SOFTWARE_DEVELOPER),
+                new CycleEmployeeSelectionRequest(secondEmployee.getId(), manager.getId(),
+                        JobCategory.QA_TESTER))));
+
+        assertThatThrownBy(() -> cycleService.publish(cycleId))
+                .isInstanceOf(HrApiException.class)
+                .hasMessageContaining("QA_TESTER");
+        assertThat(cycleService.get(cycleId).status()).isEqualTo("DRAFT");
+        assertThat(employeeKpiRepository.count()).isZero();
+    }
+
+    @Test
+    void cycleCannotUseKpisForAnotherEmployeesJobCategory() {
+        employee.setJobCategory(JobCategory.SOFTWARE_DEVELOPER);
+        employeeRepository.saveAndFlush(employee);
+        cycleService.configureEmployees(cycleId, new ConfigureCycleEmployeesRequest(List.of(
+                new CycleEmployeeSelectionRequest(employee.getId(), manager.getId()))));
+        delivery.setJobCategory(JobCategory.QA_TESTER);
+        kpiRepository.saveAndFlush(delivery);
+
+        assertThatThrownBy(() -> cycleService.configureKpis(cycleId,
+                new ConfigureCycleKpisRequest(List.of(
+                        new CycleKpiSelectionRequest(delivery.getId(), new BigDecimal("75.00"))))))
+                .isInstanceOf(HrApiException.class)
+                .hasMessage("Select only KPIs that match the job categories of employees in this cycle.");
+
+        assertThat(cycleKpiRepository.findByCycle_IdOrderByIdAsc(cycleId)).isEmpty();
+    }
+
+    @Test
     void publishingWithInvalidWeightsIsRejected() {
-        configureKpis("60.00", "40.00");
+        configureKpis("75.00", "25.00");
         configureEmployees();
 
         new TransactionTemplate(transactionManager).executeWithoutResult(status ->
@@ -142,13 +236,13 @@ class CyclePublishingIntegrationTest {
 
         assertThatThrownBy(() -> cycleService.publish(cycleId))
                 .isInstanceOf(HrApiException.class)
-                .hasMessage("KPI weightages must total exactly 100.00.");
+                .hasMessageContaining("75%");
         assertThat(cycleService.get(cycleId).status()).isEqualTo("DRAFT");
     }
 
     @Test
     void publishingWithAnInactiveEmployeeIsRejected() {
-        configureKpis("60.00", "40.00");
+        configureKpis("75.00", "25.00");
         configureEmployees();
         deactivate(employee);
 
@@ -161,7 +255,7 @@ class CyclePublishingIntegrationTest {
 
     @Test
     void publishingWithAnInactiveManagerIsRejected() {
-        configureKpis("60.00", "40.00");
+        configureKpis("75.00", "25.00");
         configureEmployees();
         deactivate(manager);
 
@@ -174,7 +268,7 @@ class CyclePublishingIntegrationTest {
 
     @Test
     void publishingWithAnInactiveKpiIsRejected() {
-        configureKpis("60.00", "40.00");
+        configureKpis("75.00", "25.00");
         configureEmployees();
 
         delivery.setActive(false);
@@ -188,7 +282,7 @@ class CyclePublishingIntegrationTest {
 
     @Test
     void publishingASelfReviewAssignmentIsRejected() {
-        configureKpis("100.00", null);
+        configureKpis("75.00", "25.00");
         // A self assignment cannot be created through the HR API; insert the
         // invalid row directly to prove the publication guard exists as well.
         EmployeeAssignment self = new EmployeeAssignment();
@@ -207,7 +301,7 @@ class CyclePublishingIntegrationTest {
 
     @Test
     void publishingCreatesAssignmentsAndSnapshots() {
-        configureKpis("60.00", "40.00");
+        configureKpis("75.00", "25.00");
         configureEmployees();
 
         CycleResponse published = cycleService.publish(cycleId);
@@ -242,35 +336,56 @@ class CyclePublishingIntegrationTest {
             assertThat(deliverySnapshot.getKpiName()).isEqualTo("Delivery Quality");
             assertThat(deliverySnapshot.getKpiDescription()).isEqualTo("Meets agreed deadlines.");
             assertThat(deliverySnapshot.getKpiCategory()).isEqualTo("Delivery");
-            assertThat(deliverySnapshot.getWeightage()).isEqualByComparingTo("60.00");
+            assertThat(deliverySnapshot.getWeightage()).isEqualByComparingTo("75.00");
 
             EmployeeKpi qualitySnapshot = snapshots.get(quality.getId());
             assertThat(qualitySnapshot.getKpiName()).isEqualTo("Quality");
             assertThat(qualitySnapshot.getKpiDescription()).isEqualTo("Work meets the quality bar.");
             assertThat(qualitySnapshot.getKpiCategory()).isEqualTo("Quality");
-            assertThat(qualitySnapshot.getWeightage()).isEqualByComparingTo("40.00");
+            assertThat(qualitySnapshot.getWeightage()).isEqualByComparingTo("25.00");
         }
     }
 
     @Test
-    void averageModePublicationStoresNullWeights() {
-        cycleService.configureKpis(cycleId, new ConfigureCycleKpisRequest(List.of(
-                new CycleKpiSelectionRequest(delivery.getId(), null),
-                new CycleKpiSelectionRequest(quality.getId(), null))));
+    void unweightedSelectionIsRejected() {
+        assertThatThrownBy(() -> cycleService.configureKpis(cycleId, new ConfigureCycleKpisRequest(List.of(
+                new CycleKpiSelectionRequest(delivery.getId(), null)))))
+                .hasMessageContaining("weight");
+    }
+
+    @Test
+    void deleteOnlyDraftWithRosterAndKpis() {
         configureEmployees();
+        configureKpis("75.00", "25.00");
+        cycleService.deleteDraft(cycleId);
+        assertThat(cycleRepository.existsById(cycleId)).isFalse();
+        assertThat(assignmentRepository.count()).isZero();
+        assertThat(cycleKpiRepository.count()).isZero();
+    }
 
+    @Test
+    void publishingUsesCurrentProfileAndFreezesCategory() {
+        configureEmployees();
+        employee.setJobCategory(JobCategory.QA_TESTER);
+        secondEmployee.setJobCategory(JobCategory.QA_TESTER);
+        employeeRepository.saveAllAndFlush(List.of(employee, secondEmployee));
+        delivery.setJobCategory(JobCategory.QA_TESTER);
+        quality.setJobCategory(JobCategory.QA_TESTER);
+        kpiRepository.saveAllAndFlush(List.of(delivery, quality));
+        configureKpis("75.00", "25.00");
         cycleService.publish(cycleId);
-
-        assertThat(employeeKpiRepository.findAll())
-                .hasSize(4)
-                .allSatisfy(snapshot -> assertThat(snapshot.getWeightage()).isNull());
+        assertThatThrownBy(() -> cycleService.deleteDraft(cycleId)).hasMessageContaining("DRAFT");
+        employee.setJobCategory(JobCategory.OTHER);
+        employeeRepository.saveAndFlush(employee);
+        assertThat(cycleService.getEmployees(cycleId)).extracting(CycleEmployeeResponse::jobCategory)
+                .containsOnly("QA_TESTER");
     }
 
     // ------------------------------------------------------------ immutability
 
     @Test
     void publishingTwiceIsRejected() {
-        configureKpis("60.00", "40.00");
+        configureKpis("75.00", "25.00");
         configureEmployees();
         cycleService.publish(cycleId);
 
@@ -282,7 +397,7 @@ class CyclePublishingIntegrationTest {
 
     @Test
     void publishedCycleCannotBeUpdatedOrReconfigured() {
-        configureKpis("60.00", "40.00");
+        configureKpis("75.00", "25.00");
         configureEmployees();
         cycleService.publish(cycleId);
 
@@ -305,7 +420,7 @@ class CyclePublishingIntegrationTest {
 
     @Test
     void laterMasterKpiChangesDoNotRewriteSnapshots() {
-        configureKpis("60.00", "40.00");
+        configureKpis("75.00", "25.00");
         configureEmployees();
         cycleService.publish(cycleId);
 
@@ -322,14 +437,14 @@ class CyclePublishingIntegrationTest {
                 assertThat(snapshot.getKpiName()).isEqualTo("Delivery Quality");
                 assertThat(snapshot.getKpiDescription()).isEqualTo("Meets agreed deadlines.");
                 assertThat(snapshot.getKpiCategory()).isEqualTo("Delivery");
-                assertThat(snapshot.getWeightage()).isEqualByComparingTo("60.00");
+                assertThat(snapshot.getWeightage()).isEqualByComparingTo("75.00");
             }
         });
 
         List<CycleKpiResponse> cycleKpis = cycleService.getKpis(cycleId);
         assertThat(cycleKpis).hasSize(2);
         assertThat(cycleKpis.get(0).name()).isEqualTo("Delivery Excellence");
-        assertThat(cycleKpis.get(0).weightage()).isEqualByComparingTo("60.00");
+        assertThat(cycleKpis.get(0).weightage()).isEqualByComparingTo("75.00");
     }
 
     // ----------------------------------------------------------------- helpers
@@ -356,6 +471,13 @@ class CyclePublishingIntegrationTest {
         User user = userRepository.saveAndFlush(
                 CycleTestData.user(code.toLowerCase() + "@evalora.local", role));
         return employeeRepository.saveAndFlush(CycleTestData.profile(user, code, name));
+    }
+
+    private KpiMaster categorizedKpi(String name, JobCategory jobCategory, KpiType kpiType) {
+        KpiMaster kpi = CycleTestData.kpi(name, null, null);
+        kpi.setJobCategory(jobCategory);
+        kpi.setKpiType(kpiType);
+        return kpi;
     }
 
     private void deactivate(Employee profile) {

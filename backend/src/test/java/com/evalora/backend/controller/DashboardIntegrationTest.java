@@ -1,5 +1,6 @@
 package com.evalora.backend.controller;
 
+import com.evalora.backend.entity.enums.KpiType;
 import com.evalora.backend.dto.ConfigureCycleEmployeesRequest;
 import com.evalora.backend.dto.ConfigureCycleKpisRequest;
 import com.evalora.backend.dto.CycleEmployeeSelectionRequest;
@@ -125,8 +126,12 @@ class DashboardIntegrationTest {
         KpiMaster kpi = kpiRepository.saveAndFlush(
                 CycleTestData.kpi("Dashboard KPI", "Used to seed dashboard assignments.", "Delivery"));
         cycleId = cycleService.create(CycleTestData.request("Dashboard published cycle"), hrUser.getId()).id();
+        KpiMaster quality = CycleTestData.kpi("Dashboard HR", "HR assessment", "Teamwork");
+        quality.setKpiType(KpiType.HR);
+        kpiRepository.saveAndFlush(quality);
         cycleService.configureKpis(cycleId, new ConfigureCycleKpisRequest(List.of(
-                new CycleKpiSelectionRequest(kpi.getId(), null))));
+                new CycleKpiSelectionRequest(kpi.getId(), new BigDecimal("75.00")),
+                new CycleKpiSelectionRequest(quality.getId(), new BigDecimal("25.00")))));
         cycleService.configureEmployees(cycleId, new ConfigureCycleEmployeesRequest(List.of(
                 new CycleEmployeeSelectionRequest(employeeAwaitingManager.getId(), manager.getId()),
                 new CycleEmployeeSelectionRequest(employeeAwaitingHr.getId(), otherManager.getId()),

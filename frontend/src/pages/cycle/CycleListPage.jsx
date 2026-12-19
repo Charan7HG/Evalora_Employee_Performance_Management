@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { getCycles } from '../../api/cycleApi.js'
 import Icon from '../../components/Icon.jsx'
 import ManagementRequestState from '../../components/ManagementRequestState.jsx'
@@ -16,6 +16,7 @@ function formatStatus(status = '') {
 }
 
 export default function CycleListPage() {
+  const { state } = useLocation()
   const [params, setParams] = useSearchParams()
   const status = params.get('status') || ''
   const [search, setSearch] = useState('')
@@ -72,6 +73,9 @@ export default function CycleListPage() {
         </label>
       </div>
 
+      {state?.successMessage && (
+        <p className="management-message management-success" role="status">{state.successMessage}</p>
+      )}
       <ManagementRequestState error={error} isLoading={isLoading} onRetry={retry} />
 
       {!isLoading && !error && (

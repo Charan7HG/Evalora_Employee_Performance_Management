@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { getApiErrorMessage } from '../../api/axiosInstance.js'
 import ManagementRequestState from '../../components/ManagementRequestState.jsx'
 import { useApiResource } from '../../hooks/useApiResource.js'
+import { KPI_JOB_CATEGORIES } from '../../data/kpiCategories.js'
 
 const EMPTY_FORM = {
   firstName: '',
@@ -13,6 +14,7 @@ const EMPTY_FORM = {
   designation: '',
   joiningDate: '',
   managerId: '',
+  jobCategory: '',
 }
 
 function splitFullName(fullName = '') {
@@ -29,12 +31,13 @@ function formFromStaff(staff) {
     department: staff.department || '',
     designation: staff.designation || '',
     joiningDate: staff.joiningDate || '',
+    jobCategory: staff.jobCategory || '',
     originalFullName: staff.fullName || '',
     nameSplitVerified: false,
   }
 }
 
-function validateForm(form, isEditing, managerRequired = false) {
+function validateForm(form, isEditing, managerRequired = false, employeeProfile = false) {
   if (!form.firstName.trim() || !form.lastName.trim()) {
     return 'Enter both first and last name.'
   }
@@ -47,7 +50,7 @@ function validateForm(form, isEditing, managerRequired = false) {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim()) || form.email.trim().length > 255) {
     return 'Enter a valid email address (maximum 255 characters).'
   }
-  if (!form.employeeCode.trim() || form.employeeCode.trim().length > 30) {
+  if (isEditing && (!form.employeeCode.trim() || form.employeeCode.trim().length > 30)) {
     return 'Enter an employee code of 30 characters or fewer.'
   }
   if (form.department.length > 100 || form.designation.length > 100) {
@@ -55,6 +58,9 @@ function validateForm(form, isEditing, managerRequired = false) {
   }
   if (managerRequired && !form.managerId) {
     return 'Select a reporting manager before creating this employee.'
+  }
+  if (employeeProfile && !form.jobCategory) {
+    return "Select this employee's job category."
   }
   if (isEditing) {
     if (!form.nameSplitVerified) {
@@ -150,7 +156,7 @@ export default function StaffFormPage({
     if (savingRef.current) {
       return
     }
-    const validationMessage = validateForm(form, isEditing, isEmployeeCreate)
+    const validationMessage = validateForm(form, isEditing, isEmployeeCreate, resource === 'employees')
     if (validationMessage) {
       setErrorMessage(validationMessage)
       return
@@ -166,10 +172,12 @@ export default function StaffFormPage({
       firstName: form.firstName.trim(),
       lastName: form.lastName.trim(),
       email: form.email.trim(),
-      employeeCode: form.employeeCode.trim(),
       department: form.department.trim() || null,
       designation: form.designation.trim() || null,
       joiningDate: form.joiningDate || null,
+    }
+    if (resource === 'employees') {
+      payload.jobCategory = form.jobCategory
     }
     if (!isEditing) {
       if (resource === 'employees' && form.managerId) {
@@ -185,7 +193,11 @@ export default function StaffFormPage({
         : await createStaff(payload)
       navigate(`${basePath}/${saved.id}`, {
         replace: true,
-        state: { successMessage: `${title.slice(0, -1)} ${isEditing ? 'updated' : 'created'} successfully.` },
+        state: {
+          successMessage: isEditing
+            ? `${title.slice(0, -1)} updated successfully.`
+            : `${title.slice(0, -1)} created successfully. Employee code: ${saved.employeeCode}.`,
+        },
       })
     } catch (requestError) {
       setErrorMessage(getApiErrorMessage(requestError))
@@ -222,7 +234,7 @@ export default function StaffFormPage({
             {isEditing && staff && (
               <div className="name-verification">
                 <p>
-                  The API provides only the combined full name. Verify or correct how it is split before saving.
+                  Review the first and last name split, then confirm it before saving.
                 </p>
                 <dl>
                   <div><dt>Current full name</dt><dd>{form.originalFullName}</dd></div>
@@ -249,7 +261,20 @@ export default function StaffFormPage({
             </label>
             <label>
               Employee code
-              <input name="employeeCode" value={form.employeeCode} onChange={updateField} maxLength={30} required />
+              {isEditing
+                ? (
+                    <>
+                      <input
+                        name="employeeCode"
+                        aria-label="Employee code"
+                        value={form.employeeCode}
+                        readOnly
+                        aria-readonly="true"
+                      />
+                      <span className="field-hint">This code is assigned automatically and cannot be changed.</span>
+                    </>
+                  )
+                : <span className="field-hint">A unique code will be generated automatically when this account is created.</span>}
             </label>
             <label>
               Department
@@ -273,6 +298,27 @@ export default function StaffFormPage({
                 placeholder="e.g. Software Engineer"
               />
             </label>
+            {resource === 'employees' && (
+              <label>
+                Job category <span aria-hidden="true">*</span>
+                <select
+                  name="jobCategory"
+                  value={form.jobCategory}
+                  onChange={updateField}
+                  required
+                >
+                  <option value="">Select a job category</option>
+                  {KPI_JOB_CATEGORIES.map((category) => (
+                    <option key={category.value} value={category.value}>{category.label}</option>
+                  ))}
+                </select>
+                {form.jobCategory && (
+                  <span className="field-hint">
+                    This category determines which KPIs the employee receives in each cycle.
+                  </span>
+                )}
+              </label>
+            )}
             <datalist id="department-options">
               <option value="Engineering" />
               <option value="Product" />

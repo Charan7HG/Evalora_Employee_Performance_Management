@@ -198,6 +198,7 @@ $employeeCreate = Invoke-Api -Method 'POST' -Path '/api/hr/employees' -Token $hr
     lastName        = 'Employee'
     email           = $employeeEmail
     employeeCode    = "EMP-$stamp"
+    jobCategory     = 'SOFTWARE_DEVELOPER'
     department      = 'Engineering'
     designation     = 'Engineer'
     joiningDate     = '2026-02-01'
@@ -246,23 +247,28 @@ Check 'Manager sees the employee as a direct report' (
 # ---------------------------------------------------------------------------
 # 7. HR creates KPIs and a performance cycle
 # ---------------------------------------------------------------------------
-$managerKpi = Invoke-Api -Method 'POST' -Path '/api/hr/kpis' -Token $hrToken -Body @{
-    name              = "Delivery $stamp"
-    description       = 'Deliver committed work on time.'
-    category          = 'Delivery'
-    defaultWeightage  = 70
-    kpiType           = 'MANAGER'
+$kpiBatch = Invoke-Api -Method 'POST' -Path '/api/hr/kpis/batch' -Token $hrToken -Body @{
+    kpis = @(
+        @{
+            name = "Delivery $stamp"
+            description = 'Deliver committed work on time.'
+            category = 'Delivery'
+            jobCategory = 'SOFTWARE_DEVELOPER'
+            defaultWeightage = 75
+            kpiType = 'MANAGER'
+        },
+        @{
+            name = "Values $stamp"
+            description = 'Demonstrate company values.'
+            category = 'Values'
+            jobCategory = 'SOFTWARE_DEVELOPER'
+            defaultWeightage = 25
+            kpiType = 'HR'
+        }
+    )
 }
-Check 'HR creates a manager-assessed KPI' ($managerKpi.Status -eq 201) ("HTTP " + $managerKpi.Status)
-
-$hrKpi = Invoke-Api -Method 'POST' -Path '/api/hr/kpis' -Token $hrToken -Body @{
-    name              = "Values $stamp"
-    description       = 'Demonstrate company values.'
-    category          = 'Values'
-    defaultWeightage  = 30
-    kpiType           = 'HR'
-}
-Check 'HR creates an HR-assessed KPI' ($hrKpi.Status -eq 201) ("HTTP " + $hrKpi.Status)
+Check 'HR creates a manager-assessed KPI' ($kpiBatch.Status -eq 201 -and $kpiBatch.Body[0].kpiType -eq 'MANAGER') ("HTTP " + $kpiBatch.Status)
+Check 'HR creates an HR-assessed KPI' ($kpiBatch.Status -eq 201 -and $kpiBatch.Body[1].kpiType -eq 'HR') ("HTTP " + $kpiBatch.Status)
 
 $today = Get-Date
 $cycleCreate = Invoke-Api -Method 'POST' -Path '/api/hr/cycles' -Token $hrToken -Body @{
@@ -282,8 +288,8 @@ $cycleId = $cycleCreate.Body.id
 # ---------------------------------------------------------------------------
 $kpiConfig = Invoke-Api -Method 'POST' -Path "/api/hr/cycles/$cycleId/kpis" -Token $hrToken -Body @{
     kpis = @(
-        @{ kpiId = $managerKpi.Body.id; weightage = 70 },
-        @{ kpiId = $hrKpi.Body.id; weightage = 30 }
+        @{ kpiId = $kpiBatch.Body[0].id; weightage = 75 },
+        @{ kpiId = $kpiBatch.Body[1].id; weightage = 25 }
     )
 }
 Check 'HR assigns KPIs to the cycle' ($kpiConfig.Status -eq 200) ("HTTP " + $kpiConfig.Status)

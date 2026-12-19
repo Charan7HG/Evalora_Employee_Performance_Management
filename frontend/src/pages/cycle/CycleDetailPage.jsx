@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
-import { Link, useLocation, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import {
+  deleteCycle,
   getCycleById,
   getCycleEmployees,
   getCycleKpis,
@@ -12,6 +13,7 @@ import { useApiResource } from '../../hooks/useApiResource.js'
 import { useConfirmation } from '../../hooks/useConfirmation.jsx'
 import CycleEmployeeAssignments from './CycleEmployeeAssignments.jsx'
 import CycleKpiAssignments from './CycleKpiAssignments.jsx'
+import { getJobCategoryLabel } from '../../data/kpiCategories.js'
 
 function display(value) {
   return value || 'Not provided'
@@ -21,8 +23,46 @@ function formatTimestamp(value) {
   return value ? new Date(value).toLocaleString() : 'Not provided'
 }
 
+function getKpiConfigurationIssues(employees, kpis) {
+  if (!employees.length) {
+    return []
+  }
+
+  const categories = new Set(employees.map((employee) => employee.jobCategory || 'OTHER'))
+  const issues = []
+  if (employees.some((employee) => !employee.jobCategory)) {
+    return ['Set the missing job categories in employee profiles before assigning KPIs.']
+  }
+  for (const category of new Set(kpis.map((kpi) => kpi.jobCategory || 'OTHER'))) {
+    if (!categories.has(category)) issues.push('Remove unrelated KPIs for ' + getJobCategoryLabel(category) + '.')
+  }
+  for (const category of categories) {
+    const categoryKpis = kpis.filter((kpi) => (kpi.jobCategory || 'OTHER') === category)
+    if (categoryKpis.length === 0) {
+      issues.push(`Add KPIs for ${getJobCategoryLabel(category)} employees.`)
+      continue
+    }
+
+    for (const type of ['MANAGER', 'HR']) {
+      const expected = type === 'MANAGER' ? 75 : 25
+      const typeKpis = categoryKpis.filter((kpi) => (kpi.kpiType || 'MANAGER') === type)
+      const total = typeKpis.reduce(
+        (sum, kpi) => sum + (kpi.weightage == null ? 0 : Number(kpi.weightage)),
+        0,
+      )
+      if (typeKpis.length === 0) {
+        issues.push(`${getJobCategoryLabel(category)} needs ${type === 'HR' ? 'HR' : 'manager'} KPIs.`)
+      } else if (typeKpis.some((kpi) => kpi.weightage == null) || Math.round(total * 100) !== expected * 100) {
+        issues.push(`${getJobCategoryLabel(category)} ${type === 'HR' ? 'HR' : 'manager'} KPI weights must total ${expected}%.`)
+      }
+    }
+  }
+  return issues
+}
+
 export default function CycleDetailPage() {
   const { id } = useParams()
+  const navigate = useNavigate()
   const location = useLocation()
   const loader = useCallback(() => getCycleById(id), [id])
   const { data: cycle, error, isLoading, retry } = useApiResource(loader, `cycle:${id}`)
@@ -45,6 +85,7 @@ export default function CycleDetailPage() {
   const publishingRef = useRef(false)
   const [publishError, setPublishError] = useState('')
   const [publishSuccess, setPublishSuccess] = useState('')
+  const [kpiManagerRequest, setKpiManagerRequest] = useState(location.state?.openKpis ? 1 : 0)
   const { ask, dialog } = useConfirmation()
   const currentCycle = cycleOverride && (isLoading || error) ? cycleOverride : cycle
   const publishSummaryReady = !summaryLoading
@@ -57,7 +98,13 @@ export default function CycleDetailPage() {
     : null
   const hrKpiCount = publishSummaryReady ? summary.kpis.length - managerKpiCount : null
   const employeeCount = publishSummaryReady ? summary.employees.length : null
-  const configurationReady = publishSummaryReady && kpiCount > 0 && employeeCount > 0
+  const kpiConfigurationIssues = publishSummaryReady && currentCycle?.status === 'DRAFT'
+    ? getKpiConfigurationIssues(summary.employees, summary.kpis)
+    : []
+  const configurationReady = publishSummaryReady
+    && kpiCount > 0
+    && employeeCount > 0
+    && kpiConfigurationIssues.length === 0
   const canPublish = Boolean(currentCycle)
     && currentCycle.status === 'DRAFT'
     && configurationReady
@@ -78,6 +125,7 @@ export default function CycleDetailPage() {
    * refreshed, which is what made the button look stuck until a page reload.
    */
   const refreshAssignments = useCallback(() => {
+    setPublishError('')
     retrySummary()
     retry()
   }, [retry, retrySummary])
@@ -102,11 +150,13 @@ export default function CycleDetailPage() {
       retrySummary()
       setAssignmentRefreshKey((current) => current + 1)
     } catch (requestError) {
-      const backendMessage = getApiErrorMessage(requestError)
+      const message = requestError?.response?.data?.message || ''
       setPublishError(requestError?.response?.status === 409
-        ? `The cycle may have changed or its configuration may no longer be valid. Latest cycle and assignment information has been refreshed. ${backendMessage}`
-        : backendMessage)
-      if (requestError?.response?.status === 409) {
+        ? 'The cycle or its configuration changed. The latest information has been refreshed; review it and try again.'
+        : getApiErrorMessage(requestError))
+      const needsKpiEdit = /kpi|job categor|weight/i.test(message)
+      if (needsKpiEdit) openKpiManager()
+      if (needsKpiEdit || requestError?.response?.status === 409) {
         retry()
         retrySummary()
         setAssignmentRefreshKey((current) => current + 1)
@@ -115,6 +165,34 @@ export default function CycleDetailPage() {
       publishingRef.current = false
       setIsPublishing(false)
     }
+  }
+
+  function requestDelete() {
+    if (!currentCycle || currentCycle.status !== 'DRAFT') {
+      return
+    }
+
+    ask({
+      title: 'Delete draft cycle',
+      message: `Delete "${currentCycle.name}" and its draft KPI and employee assignments? This cannot be undone.`,
+      confirmLabel: 'Delete draft cycle',
+      busyLabel: 'Deleting…',
+      onConfirm: async () => {
+        try {
+          await deleteCycle(id)
+          navigate('/hr/cycles', {
+            replace: true,
+            state: { successMessage: 'Draft cycle deleted.' },
+          })
+        } catch (requestError) {
+          setPublishError(getApiErrorMessage(requestError))
+        }
+      },
+    })
+  }
+
+  function openKpiManager() {
+    setKpiManagerRequest((current) => current + 1)
   }
 
   function requestPublish() {
@@ -128,7 +206,7 @@ export default function CycleDetailPage() {
         `Publish "${currentCycle.name}"?`,
         `Configured KPIs: ${kpiCount} (manager-assessed: ${managerKpiCount}, HR-assessed: ${hrKpiCount})`,
         `Assigned employees: ${employeeCount}`,
-        'Publishing starts this cycle, creates frozen KPI snapshots for each employee, and makes the draft configuration immutable. This action may be irreversible.',
+        'Once you publish this cycle, employees and managers can start their reviews. You cannot edit the cycle setup afterward.',
       ],
       confirmLabel: 'Publish cycle',
       busyLabel: 'Publishing…',
@@ -178,15 +256,11 @@ export default function CycleDetailPage() {
           {currentCycle.status === 'DRAFT' && (
             <div className="management-actions">
               <Link className="primary-link" to={`/hr/cycles/${id}/edit`}>Edit cycle</Link>
+              <button className="danger-button" type="button" onClick={requestDelete}>
+                Delete draft cycle
+              </button>
             </div>
           )}
-          <CycleKpiAssignments
-            key={`kpis-${id}-${assignmentRefreshKey}`}
-            cycleId={id}
-            cycleStatus={currentCycle.status}
-            onCycleConflict={retry}
-            onAssignmentsChanged={refreshAssignments}
-          />
           <CycleEmployeeAssignments
             key={`employees-${id}-${assignmentRefreshKey}`}
             cycleId={id}
@@ -194,14 +268,23 @@ export default function CycleDetailPage() {
             onCycleConflict={retry}
             onAssignmentsChanged={refreshAssignments}
           />
+          <CycleKpiAssignments
+            key={`kpis-${id}-${assignmentRefreshKey}`}
+            cycleId={id}
+            cycleStatus={currentCycle.status}
+            assignedEmployees={summary?.employees}
+            openRequest={kpiManagerRequest}
+            onCycleConflict={retry}
+            onAssignmentsChanged={refreshAssignments}
+          />
           <section className="cycle-publish-section" aria-labelledby="cycle-publish-title">
             <div>
               <p className="dashboard-eyebrow">Final step</p>
               <h2 id="cycle-publish-title">Publishing summary</h2>
-              <p>
-                Review the assigned KPIs and employees above, then publish. Publishing
-                starts the cycle and freezes KPI snapshots for each assigned employee.
-                A published configuration cannot be edited.
+              <p className="cycle-user-instructions">
+                Review the KPIs and employees above, then publish this cycle. Employees
+                and managers can start their reviews after it is published. You cannot
+                edit the setup afterward.
               </p>
             </div>
             <ManagementRequestState
@@ -218,14 +301,23 @@ export default function CycleDetailPage() {
                   <div><dt>Assigned employees</dt><dd>{summary.employees.length}</dd></div>
                 </dl>
                 <p className="field-hint">
-                  Manager-assessed KPIs form the 75% manager category and HR-assessed
-                  KPIs form the 25% HR category. Employees self-rate both types for
-                  context only, and their self-rating never contributes to the score.
+                  Manager-assessed KPIs count for 75% of the final score. HR-assessed
+                  KPIs count for 25%. Employee self-ratings are not scored.
                 </p>
               </>
             )}
             {configurationMessage && (
               <p className="field-hint" role="status">{configurationMessage}</p>
+            )}
+            {kpiConfigurationIssues.map((issue) => (
+              <div className="management-message management-error cycle-kpi-configuration-warning" role="status" key={issue}>
+                <span>{issue}</span>
+              </div>
+            ))}
+            {currentCycle.status === 'DRAFT' && employeeCount > 0 && summary.employees.every((row) => row.jobCategory) && (kpiConfigurationIssues.length > 0 || /kpi|job categor|weight/i.test(publishError)) && (
+              <button className="secondary-button" type="button" onClick={openKpiManager}>
+                Fix KPI assignments
+              </button>
             )}
             {currentCycle.status === 'DRAFT' && (
               <button

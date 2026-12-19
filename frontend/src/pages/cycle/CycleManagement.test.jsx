@@ -23,6 +23,7 @@ vi.mock('../../api/authApi.js', () => ({
 vi.mock('../../api/cycleApi.js', () => ({
   getCycles: vi.fn(),
   getCycleById: vi.fn(),
+  deleteCycle: vi.fn(),
   getCycleKpis: vi.fn(),
   configureCycleKpis: vi.fn(),
   getCycleEmployees: vi.fn(),
@@ -55,6 +56,7 @@ vi.mock('../../api/kpiApi.js', () => ({
   getKpis: vi.fn(),
   getKpiById: vi.fn(),
   createKpi: vi.fn(),
+  createKpis: vi.fn(),
   updateKpi: vi.fn(),
   deactivateKpi: vi.fn(),
   reactivateKpi: vi.fn(),
@@ -95,10 +97,14 @@ const assignedKpis = [{
   name: 'Communication',
   description: 'Clear communication.',
   category: 'Collaboration',
-  weightage: 100,
+  weightage: 75,
+}, {
+  id: 3, kpiId: 11, name: 'Attendance', kpiType: 'HR', weightage: 25,
 }]
 
 const activeKpis = [
+  { id: 11, name: 'Attendance', kpiType: 'HR', active: true },
+  { id: 12, name: 'Test coverage', jobCategory: 'QA_TESTER', active: true },
   { id: 8, name: 'Communication', category: 'Collaboration', description: 'Clear communication.', active: true },
   { id: 9, name: 'Technical skills', category: 'Delivery', description: 'Technical expertise.', active: true },
   { id: 10, name: 'Teamwork', category: 'Collaboration', description: 'Works across teams.', active: true },
@@ -109,6 +115,7 @@ const assignedEmployees = [{
   employeeId: 31,
   employeeCode: 'EMP-031',
   employeeName: 'Erin Employee',
+  jobCategory: 'OTHER',
   managerId: 7,
   managerName: 'Mona Manager',
   status: 'SELF_ASSESSMENT_PENDING',
@@ -121,6 +128,7 @@ const activeEmployees = [
     employeeCode: 'EMP-031',
     fullName: 'Erin Employee',
     department: 'Engineering',
+    jobCategory: 'OTHER',
     status: 'ACTIVE',
     accountEnabled: true,
     managerId: 8,
@@ -132,6 +140,7 @@ const activeEmployees = [
     employeeCode: 'EMP-032',
     fullName: 'Ethan Employee',
     department: 'Product',
+    jobCategory: 'SOFTWARE_DEVELOPER',
     status: 'ACTIVE',
     accountEnabled: true,
     managerId: 7,
@@ -142,6 +151,7 @@ const activeEmployees = [
     role: 'EMPLOYEE',
     employeeCode: 'EMP-033',
     fullName: 'Disabled Employee',
+    jobCategory: 'OTHER',
     status: 'ACTIVE',
     accountEnabled: false,
     managerId: 7,
@@ -151,6 +161,7 @@ const activeEmployees = [
     role: 'EMPLOYEE',
     employeeCode: 'EMP-034',
     fullName: 'Unassigned Employee',
+    jobCategory: 'OTHER',
     status: 'ACTIVE',
     accountEnabled: true,
     managerId: null,
@@ -160,6 +171,7 @@ const activeEmployees = [
     role: 'EMPLOYEE',
     employeeCode: 'EMP-035',
     fullName: 'Inactive Manager Employee',
+    jobCategory: 'OTHER',
     status: 'ACTIVE',
     accountEnabled: true,
     managerId: 9,
@@ -421,7 +433,7 @@ describe('HR performance cycle management', () => {
     expect(await screen.findByRole('heading', { name: 'Assigned KPIs' })).toBeTruthy()
     expect(await screen.findByText('Communication')).toBeTruthy()
     expect(screen.getByText('Collaboration')).toBeTruthy()
-    expect(screen.getByText('100.00%')).toBeTruthy()
+    expect(screen.getByText('75.00%')).toBeTruthy()
     expect(await screen.findByRole('heading', { name: 'Assigned Employees' })).toBeTruthy()
     expect(screen.getByText('Erin Employee')).toBeTruthy()
     expect(screen.getByText('EMP-031')).toBeTruthy()
@@ -429,15 +441,43 @@ describe('HR performance cycle management', () => {
     expect(screen.getByText('SELF ASSESSMENT PENDING')).toBeTruthy()
   })
 
+  it('deletes a draft only after explicit confirmation', async () => {
+    const user = userEvent.setup()
+    renderApp('/hr/cycles/8')
+    const remove = await screen.findByRole('button', { name: 'Delete draft cycle' })
+    await user.click(remove)
+    await cancelDialog(user)
+    expect(cycleApi.deleteCycle).not.toHaveBeenCalled()
+    await user.click(remove)
+    await confirmDialog(user, 'Delete draft cycle')
+    await waitFor(() => expect(cycleApi.deleteCycle).toHaveBeenCalledWith('8'))
+    expect(await screen.findByText('Draft cycle deleted.')).toBeTruthy()
+  })
+
+  it('lets HR remove a mismatched KPI without changing the master record', async () => {
+    const user = userEvent.setup()
+    cycleApi.getCycleKpis.mockResolvedValue([...assignedKpis, {
+      kpiId: 12, name: 'Test coverage', jobCategory: 'QA_TESTER', weightage: 75,
+    }])
+    renderApp('/hr/cycles/8')
+    await user.click(await screen.findByRole('button', { name: 'Fix KPI assignments' }))
+    await user.click(await screen.findByRole('checkbox', { name: /Test coverage/ }))
+    await user.click(screen.getByRole('button', { name: 'Save KPI assignments' }))
+    await waitFor(() => expect(cycleApi.configureCycleKpis).toHaveBeenCalledWith('8', [
+      { kpiId: 8, weightage: 75 }, { kpiId: 11, weightage: 25 },
+    ]))
+  })
+
   it('shows configured KPI and employee counts and offers publishing only for drafts', async () => {
     renderApp('/hr/cycles/8')
 
     const configuredCount = await screen.findByText('Configured KPIs')
     const assignedCount = screen.getByText('Assigned employees')
-    expect(configuredCount.parentElement.textContent).toContain('1')
+    expect(configuredCount.parentElement.textContent).toContain('2')
     expect(assignedCount.parentElement.textContent).toContain('1')
     expect(screen.getByRole('button', { name: 'Publish Cycle' }).disabled).toBe(false)
-    expect(screen.getByText(/freezes KPI snapshots/)).toBeTruthy()
+    expect(screen.getByText(/Employees and managers can start their reviews after it is published/))
+      .toBeTruthy()
   })
 
   it.each([
@@ -498,9 +538,9 @@ describe('HR performance cycle management', () => {
 
     const message = dialogText()
     expect(message).toContain('Publish "Annual 2026"?')
-    expect(message).toContain('Configured KPIs: 1')
+    expect(message).toContain('Configured KPIs: 2')
     expect(message).toContain('Assigned employees: 1')
-    expect(message).toContain('may be irreversible')
+    expect(message).toContain('You cannot edit the cycle setup afterward.')
     await cancelDialog(user)
     expect(cycleApi.publishCycle).not.toHaveBeenCalled()
   })
@@ -588,10 +628,10 @@ describe('HR performance cycle management', () => {
     await user.click(await screen.findByRole('button', { name: 'Publish Cycle' }))
     await confirmDialog(user, 'Publish cycle')
 
-    expect((await screen.findByRole('alert')).textContent)
-      .toContain('The cycle may have changed or its configuration may no longer be valid.')
-    expect((await screen.findByRole('alert')).textContent)
-      .toContain('Only a DRAFT cycle can be published.')
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent)
+      .toContain('The cycle or its configuration changed.')
+    expect(alert.textContent).not.toContain('Only a DRAFT cycle can be published.')
     await waitFor(() => expect(screen.getByText('PUBLISHED')).toBeTruthy())
     expect(screen.queryByRole('button', { name: 'Publish Cycle' })).toBeNull()
   })
@@ -609,7 +649,7 @@ describe('HR performance cycle management', () => {
     await confirmDialog(user, 'Publish cycle')
 
     expect((await screen.findByRole('alert')).textContent)
-      .toContain('Unable to reach Evalora. Check your connection and whether the backend is running.')
+      .toContain('Unable to reach Evalora. Check your connection and try again.')
     expect(screen.getByRole('button', { name: 'Publish Cycle' })).toBeTruthy()
     await user.click(screen.getByRole('button', { name: 'Publish Cycle' }))
     await confirmDialog(user, 'Publish cycle')
@@ -631,12 +671,13 @@ describe('HR performance cycle management', () => {
     expect(screen.getAllByText('Mona Manager').length).toBeGreaterThan(0)
   })
 
-  it('defaults a new assignment to the active current manager and allows HR to change it', async () => {
+  it('uses the employee profile job category and lets HR choose a reviewing manager', async () => {
     const user = userEvent.setup()
     renderApp('/hr/cycles/8')
     await openEmployeeManager(user)
     await user.click(screen.getByRole('checkbox', { name: 'Select Ethan Employee' }))
     const managerSelect = screen.getByRole('combobox', { name: 'Reviewing manager for Ethan Employee' })
+    expect(screen.getByText('Job category: Software Developer')).toBeTruthy()
     expect(managerSelect.value).toBe('7')
     await user.selectOptions(managerSelect, '8')
     expect(managerSelect.value).toBe('8')
@@ -651,6 +692,28 @@ describe('HR performance cycle management', () => {
       .map(({ employeeId }) => employeeId)
     expect(new Set(sentEmployeeIds).size).toBe(sentEmployeeIds.length)
     expect(await screen.findByText('Cycle employee assignments saved successfully.')).toBeTruthy()
+  })
+
+  it('requires an employee job category before adding them to a cycle', async () => {
+    const user = userEvent.setup()
+    employeeApi.listEmployees.mockResolvedValueOnce(activeEmployees.map((employee) => (
+      employee.id === 32 ? { ...employee, jobCategory: null } : employee
+    )))
+    renderApp('/hr/cycles/8')
+    await openEmployeeManager(user)
+    await user.click(screen.getByRole('checkbox', { name: 'Select Ethan Employee' }))
+    await user.selectOptions(
+      screen.getByRole('combobox', { name: 'Reviewing manager for Ethan Employee' }),
+      '8',
+    )
+    expect(screen.getByRole('link', { name: 'Set it on the employee profile' })
+      .getAttribute('href')).toBe('/hr/employees/32/edit')
+    await user.click(screen.getByRole('button', { name: 'Save employee assignments' }))
+
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'Set a job category on each employee profile before adding them to this cycle.',
+    )
+    expect(cycleApi.configureCycleEmployees).not.toHaveBeenCalled()
   })
 
   it('requires an explicit active manager for an employee without an active current manager', async () => {
@@ -906,6 +969,7 @@ describe('HR performance cycle management', () => {
 
     expect(screen.getByText('Technical skills')).toBeTruthy()
     expect(screen.getByText('Teamwork')).toBeTruthy()
+    expect(screen.queryByText('Test coverage')).toBeNull()
     expect(screen.queryByText('Legacy process')).toBeNull()
     expect(screen.getByRole('checkbox', { name: /Communication/ }).checked).toBe(true)
   })
@@ -949,41 +1013,36 @@ describe('HR performance cycle management', () => {
     await user.click(screen.getByRole('checkbox', { name: /Technical skills/ }))
     await user.clear(screen.getByRole('textbox', { name: 'Communication weightage' }))
     await user.type(screen.getByRole('textbox', { name: 'Communication weightage' }), '60')
-    await user.type(screen.getByRole('textbox', { name: 'Technical skills weightage' }), '40')
-    expect(screen.getByText('Exactly 100%')).toBeTruthy()
+    await user.type(screen.getByRole('textbox', { name: 'Technical skills weightage' }), '15')
+    expect(screen.getByText('75% set')).toBeTruthy()
     await user.click(screen.getByRole('button', { name: 'Save KPI assignments' }))
 
     await waitFor(() => expect(cycleApi.configureCycleKpis).toHaveBeenCalledOnce())
     expect(cycleApi.configureCycleKpis).toHaveBeenCalledWith('8', [
       { kpiId: 8, weightage: 60 },
-      { kpiId: 9, weightage: 40 },
+      { kpiId: 9, weightage: 15 },
+      { kpiId: 11, weightage: 25 },
     ])
     expect((await screen.findByRole('status')).textContent)
       .toContain('Cycle KPI assignments saved successfully.')
   })
 
-  it('saves every selected KPI with null weightage in unweighted mode', async () => {
+  it('rejects missing HR weights and opens the editor from the summary', async () => {
     const user = userEvent.setup()
+    cycleApi.getCycleKpis.mockResolvedValue([assignedKpis[0]])
     renderApp('/hr/cycles/8')
-    await openKpiManager(user)
-    await user.click(screen.getByRole('radio', { name: /Use equal\/unweighted scoring/ }))
-    await user.click(screen.getByRole('checkbox', { name: /Technical skills/ }))
+    await user.click(await screen.findByRole('button', { name: 'Fix KPI assignments' }))
+    await screen.findByRole('checkbox', { name: /Attendance/ })
     await user.click(screen.getByRole('button', { name: 'Save KPI assignments' }))
-
-    await waitFor(() => expect(cycleApi.configureCycleKpis).toHaveBeenCalledOnce())
-    expect(cycleApi.configureCycleKpis).toHaveBeenCalledWith('8', [
-      { kpiId: 8, weightage: null },
-      { kpiId: 9, weightage: null },
-    ])
+    expect((await screen.findByRole('alert')).textContent).toContain('25%')
+    expect(cycleApi.configureCycleKpis).not.toHaveBeenCalled()
   })
 
-  it('clears weightages when switching modes and rejects incomplete weighted values', async () => {
+  it('rejects incomplete weighted values', async () => {
     const user = userEvent.setup()
     renderApp('/hr/cycles/8')
     await openKpiManager(user)
-    await user.click(screen.getByRole('radio', { name: /Use equal\/unweighted scoring/ }))
-    await user.click(screen.getByRole('radio', { name: /Configure weightages/ }))
-
+    await user.clear(screen.getByRole('textbox', { name: 'Communication weightage' }))
     expect(screen.getByRole('textbox', { name: 'Communication weightage' }).value).toBe('')
     await user.click(screen.getByRole('button', { name: 'Save KPI assignments' }))
     expect((await screen.findByRole('alert')).textContent)
@@ -1024,7 +1083,7 @@ describe('HR performance cycle management', () => {
     expect(document.querySelector('.cycle-weightage-total').textContent).toContain(total)
     await user.click(screen.getByRole('button', { name: 'Save KPI assignments' }))
 
-    expect((await screen.findByRole('alert')).textContent).toContain('Weightages must total exactly 100%')
+    expect((await screen.findByRole('alert')).textContent)    .toContain('Set manager KPI weights to 75%')
     expect(cycleApi.configureCycleKpis).not.toHaveBeenCalled()
   })
 
@@ -1032,6 +1091,7 @@ describe('HR performance cycle management', () => {
     const user = userEvent.setup()
     renderApp('/hr/cycles/8')
     await openKpiManager(user)
+    await user.click(screen.getByRole('checkbox', { name: /Attendance/ }))
     await user.click(screen.getByRole('checkbox', { name: /Communication/ }))
     await user.click(screen.getByRole('button', { name: 'Save KPI assignments' }))
 
@@ -1047,7 +1107,7 @@ describe('HR performance cycle management', () => {
     await user.click(screen.getByRole('checkbox', { name: /Technical skills/ }))
     await user.clear(screen.getByRole('textbox', { name: 'Communication weightage' }))
     await user.type(screen.getByRole('textbox', { name: 'Communication weightage' }), '60')
-    await user.type(screen.getByRole('textbox', { name: 'Technical skills weightage' }), '40')
+    await user.type(screen.getByRole('textbox', { name: 'Technical skills weightage' }), '15')
     await user.click(screen.getByRole('button', { name: 'Save KPI assignments' }))
 
     await waitFor(() => expect(cycleApi.configureCycleKpis).toHaveBeenCalledOnce())
@@ -1070,7 +1130,7 @@ describe('HR performance cycle management', () => {
     const weightage = screen.getByRole('textbox', { name: 'Communication weightage' })
     await user.clear(weightage)
     await user.type(weightage, '60')
-    await user.type(screen.getByRole('textbox', { name: 'Technical skills weightage' }), '40')
+    await user.type(screen.getByRole('textbox', { name: 'Technical skills weightage' }), '15')
     await user.click(screen.getByRole('button', { name: 'Save KPI assignments' }))
 
     expect(await screen.findByText('Only a DRAFT cycle can be modified.')).toBeTruthy()
@@ -1094,11 +1154,11 @@ describe('HR performance cycle management', () => {
     await openKpiManager(user)
     const weightage = screen.getByRole('textbox', { name: 'Communication weightage' })
     await user.clear(weightage)
-    await user.type(weightage, '100')
+    await user.type(weightage, '75')
     await user.click(screen.getByRole('button', { name: 'Save KPI assignments' }))
 
     expect(await screen.findByText('Performance cycle not found.')).toBeTruthy()
-    expect(screen.getByRole('textbox', { name: 'Communication weightage' }).value).toBe('100')
+    expect(screen.getByRole('textbox', { name: 'Communication weightage' }).value).toBe('75')
     expect(cycleApi.configureCycleKpis).toHaveBeenCalledOnce()
   })
 

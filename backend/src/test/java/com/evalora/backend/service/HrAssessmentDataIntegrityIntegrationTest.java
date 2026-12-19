@@ -158,7 +158,7 @@ class HrAssessmentDataIntegrityIntegrationTest {
 
         deliveryMaster = kpiRepository.saveAndFlush(
                 CycleTestData.kpi("Delivery Quality", "Meets agreed deadlines.", "Delivery"));
-        deliveryMaster.setKpiType(KpiType.HR);
+        deliveryMaster.setKpiType(KpiType.MANAGER);
         deliveryMaster = kpiRepository.saveAndFlush(deliveryMaster);
         qualityMaster = kpiRepository.saveAndFlush(
                 CycleTestData.kpi("Quality", "Work meets the quality bar.", "Quality"));
@@ -167,12 +167,13 @@ class HrAssessmentDataIntegrityIntegrationTest {
 
         cycleId = cycleService.create(CycleTestData.request("Annual 2026"), hrUser.getId()).id();
         cycleService.configureKpis(cycleId, new ConfigureCycleKpisRequest(List.of(
-                new CycleKpiSelectionRequest(deliveryMaster.getId(), new BigDecimal("60.00")),
-                new CycleKpiSelectionRequest(qualityMaster.getId(), new BigDecimal("40.00")))));
+                new CycleKpiSelectionRequest(deliveryMaster.getId(), new BigDecimal("75.00")),
+                new CycleKpiSelectionRequest(qualityMaster.getId(), new BigDecimal("25.00")))));
         cycleService.configureEmployees(cycleId, new ConfigureCycleEmployeesRequest(List.of(
                 new CycleEmployeeSelectionRequest(employee.getId(), manager.getId()),
                 new CycleEmployeeSelectionRequest(otherEmployee.getId(), manager.getId()))));
         cycleService.publish(cycleId);
+        CycleTestData.seedLegacyHrSnapshots(employeeKpiRepository);
 
         assignmentId = assignmentFor(cycleId, employee.getId());
         otherAssignmentId = assignmentFor(cycleId, otherEmployee.getId());
@@ -186,7 +187,8 @@ class HrAssessmentDataIntegrityIntegrationTest {
 
         Long draftCycleId = cycleService.create(CycleTestData.request("Draft 2026"), hrUser.getId()).id();
         cycleService.configureKpis(draftCycleId, new ConfigureCycleKpisRequest(List.of(
-                new CycleKpiSelectionRequest(deliveryMaster.getId(), null))));
+                new CycleKpiSelectionRequest(deliveryMaster.getId(), new BigDecimal("75.00")),
+                new CycleKpiSelectionRequest(qualityMaster.getId(), new BigDecimal("25.00")))));
         List<CycleEmployeeResponse> roster = cycleService.configureEmployees(draftCycleId,
                 new ConfigureCycleEmployeesRequest(List.of(
                         new CycleEmployeeSelectionRequest(employee.getId(), manager.getId()))));

@@ -1,6 +1,7 @@
 package com.evalora.backend.repository;
 
 import com.evalora.backend.entity.Employee;
+import com.evalora.backend.entity.Company;
 import com.evalora.backend.entity.User;
 import com.evalora.backend.entity.enums.Role;
 import com.evalora.backend.entity.enums.StaffStatus;
@@ -26,6 +27,9 @@ class EmployeeRepositoryTest {
 
     @Autowired
     private EmployeeRepository employeeRepository;
+
+    @Autowired
+    private CompanyRepository companyRepository;
 
     private User newUser(String email, Role role) {
         User user = new User();
@@ -71,13 +75,25 @@ class EmployeeRepositoryTest {
     }
 
     @Test
-    void employeeCodeMustBeUnique() {
-        employeeRepository.saveAndFlush(
+    void employeeCodesCanRepeatInDifferentCompanies() {
+        Employee first = employeeRepository.saveAndFlush(
                 newEmployee(newUser("employee@evalora.local", Role.EMPLOYEE), "EMP-001", "Evan Employee", null));
 
-        assertThatThrownBy(() -> employeeRepository.saveAndFlush(
-                newEmployee(newUser("other@evalora.local", Role.EMPLOYEE), "EMP-001", "Other Employee", null)))
-                .isInstanceOf(DataIntegrityViolationException.class);
+        companyRepository.saveAndFlush(new Company("First Company"));
+        Company otherCompany = companyRepository.saveAndFlush(new Company("Other Company"));
+        User otherUser = new User();
+        otherUser.setEmail("other@evalora.local");
+        otherUser.setPasswordHash("$2a$12$abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOP");
+        otherUser.setRole(Role.EMPLOYEE);
+        otherUser.associate(otherCompany);
+        otherUser = userRepository.saveAndFlush(otherUser);
+
+        Employee secondProfile = newEmployee(otherUser, "EMP-001", "Other Employee", null);
+        secondProfile.associate(otherCompany);
+        Employee second = employeeRepository.saveAndFlush(secondProfile);
+
+        assertThat(first.getCompanyId()).isNotEqualTo(second.getCompanyId());
+        assertThat(second.getEmployeeCode()).isEqualTo(first.getEmployeeCode());
     }
 
     @Test

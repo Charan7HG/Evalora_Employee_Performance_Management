@@ -5,6 +5,7 @@ import com.evalora.backend.entity.Employee;
 import com.evalora.backend.entity.User;
 import com.evalora.backend.entity.enums.Role;
 import com.evalora.backend.repository.EmployeeRepository;
+import com.evalora.backend.repository.CompanyRepository;
 import com.evalora.backend.repository.UserRepository;
 import com.evalora.backend.security.JwtProperties;
 import com.evalora.backend.security.JwtService;
@@ -37,6 +38,7 @@ class AuthServiceTest {
 
     private UserRepository userRepository;
     private EmployeeRepository employeeRepository;
+    private CompanyRepository companyRepository;
     private PasswordEncoder passwordEncoder;
     private JwtService jwtService;
     private JwtProperties jwtProperties;
@@ -46,11 +48,12 @@ class AuthServiceTest {
     void setUp() {
         userRepository = mock(UserRepository.class);
         employeeRepository = mock(EmployeeRepository.class);
+        companyRepository = mock(CompanyRepository.class);
         passwordEncoder = mock(PasswordEncoder.class);
         jwtService = mock(JwtService.class);
         jwtProperties = new JwtProperties();
         jwtProperties.setExpirationMs(28_800_000L);
-        authService = new AuthService(userRepository, employeeRepository,
+        authService = new AuthService(userRepository, employeeRepository, companyRepository,
                 passwordEncoder, jwtService, jwtProperties);
     }
 

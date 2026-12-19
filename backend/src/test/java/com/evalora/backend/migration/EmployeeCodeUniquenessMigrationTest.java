@@ -4,9 +4,8 @@ import com.evalora.backend.dto.CreateStaffRequest;
 import com.evalora.backend.entity.Employee;
 import com.evalora.backend.entity.User;
 import com.evalora.backend.entity.enums.Role;
+import com.evalora.backend.entity.enums.JobCategory;
 import com.evalora.backend.entity.enums.StaffStatus;
-import com.evalora.backend.exception.HrApiException;
-import com.evalora.backend.exception.HrErrorType;
 import com.evalora.backend.repository.ActivationTokenRepository;
 import com.evalora.backend.repository.EmployeeRepository;
 import com.evalora.backend.repository.EmployeeManagerAssignmentRepository;
@@ -34,7 +33,6 @@ import java.util.Locale;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 /**
  * Covers the V3 case-insensitive employee-code index.
@@ -100,20 +98,36 @@ class EmployeeCodeUniquenessMigrationTest {
     }
 
     @Test
-    void employeeCodesDifferingOnlyByCaseCannotCoexistThroughTheService() {
-        employeeManagementService.createEmployee(
+    void legacyRequestedCodesAreIgnoredAndGeneratedCodesRemainUnique() {
+        var first = employeeManagementService.createEmployee(
                 newRequest("EMP001", "first.code@evalora.local", managerId), hrUser.getId());
+        var second = employeeManagementService.createEmployee(
+                newRequest("EMP001", "second.code@evalora.local", managerId), hrUser.getId());
 
-        HrApiException conflict = catchThrowableOfType(
-                () -> employeeManagementService.createEmployee(
-                        newRequest("emp001", "second.code@evalora.local", managerId), hrUser.getId()),
-                HrApiException.class);
+        assertThat(first.employeeCode()).startsWith("EMP-");
+        assertThat(second.employeeCode()).startsWith("EMP-");
+        assertThat(second.employeeCode()).isNotEqualTo(first.employeeCode());
+        assertThat(employeeRepository.existsByCompanyIdAndEmployeeCodeIgnoreCase(
+                hrUser.getCompanyId(), first.employeeCode())).isTrue();
+        assertThat(employeeRepository.existsByCompanyIdAndEmployeeCodeIgnoreCase(
+                hrUser.getCompanyId(), second.employeeCode())).isTrue();
+    }
 
-        assertThat(conflict)
-                .hasMessageContaining("An employee with this code already exists.");
-        assertThat(conflict.getType()).isEqualTo(HrErrorType.CONFLICT);
-        assertThat(employeeRepository.count()).isEqualTo(2);
-        assertThat(userRepository.findByEmailIgnoreCase("second.code@evalora.local")).isEmpty();
+    @Test
+    void generatedCodeUsesSuffixWhenAnExistingProfileHasTheNextCode() {
+        User legacyUser = userRepository.saveAndFlush(user("legacy.code@evalora.local", Role.EMPLOYEE));
+        String conflictingCode = "MGR-" + String.format("%04d", legacyUser.getId() + 1);
+        Employee legacyProfile = new Employee();
+        legacyProfile.setUser(legacyUser);
+        legacyProfile.setEmployeeCode(conflictingCode);
+        legacyProfile.setFullName("Legacy Manager Code");
+        legacyProfile.setStatus(StaffStatus.ACTIVE);
+        employeeRepository.saveAndFlush(legacyProfile);
+
+        var created = employeeManagementService.createManager(
+                newRequest(conflictingCode, "generated.manager@evalora.local", null), hrUser.getId());
+
+        assertThat(created.employeeCode()).isEqualTo(conflictingCode + "-2");
     }
 
     @Test
@@ -186,12 +200,19 @@ class EmployeeCodeUniquenessMigrationTest {
         assertThat(sha256(V2_FILE)).isEqualTo(V2_SHA256);
     }
 
+    @Test
+    void v10KeepsEmployeeCodeUniquenessAtTheCompanyBoundary() {
+        assertThat(migrationSql("V10__company_boundaries.sql"))
+                .contains("CREATE UNIQUE INDEX ux_employees_code_lower ON employees(company_id,lower(employee_code));");
+    }
+
     // ----------------------------------------------------------------- helpers
 
     private CreateStaffRequest newRequest(String employeeCode, String email, Long managerId) {
         return new CreateStaffRequest(
                 "Case", "Code", email, employeeCode,
-                "Engineering", "Developer", LocalDate.of(2026, 3, 2), managerId);
+                "Engineering", "Developer", LocalDate.of(2026, 3, 2), managerId,
+                JobCategory.SOFTWARE_DEVELOPER);
     }
 
     private void saveProfileDirectly(String employeeCode, String email) {

@@ -104,6 +104,7 @@ export default function DashboardLayout({ children }) {
   }, [isNavOpen])
 
   const initial = (user.fullName || user.email || 'E').trim().charAt(0).toUpperCase() || 'E'
+  const companyName = typeof user.companyName === 'string' ? user.companyName.trim() : ''
   const sidebarHidden = isMobile && !isNavOpen
 
   return (
@@ -148,6 +149,7 @@ export default function DashboardLayout({ children }) {
             <span className="user-avatar" aria-hidden="true">{initial}</span>
             <div className="sidebar-user-meta">
               {user.fullName && <span className="sidebar-user-name">{user.fullName}</span>}
+              {companyName && <span className="sidebar-user-company">{companyName}</span>}
               <span className="sidebar-user-role">{user.role}</span>
             </div>
           </div>

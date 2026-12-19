@@ -5,6 +5,7 @@ import com.evalora.backend.dto.StaffResponse;
 import com.evalora.backend.entity.Employee;
 import com.evalora.backend.entity.User;
 import com.evalora.backend.entity.enums.Role;
+import com.evalora.backend.entity.enums.JobCategory;
 import com.evalora.backend.entity.enums.StaffStatus;
 import com.evalora.backend.exception.HrApiException;
 import com.evalora.backend.exception.HrErrorType;
@@ -225,7 +226,7 @@ class ManagerAssignmentConcurrencyIntegrationTest {
         return new CreateStaffRequest(
                 "New", "Hire", email, employeeCode,
                 "Engineering", "Developer", LocalDate.of(2026, 2, 2),
-                manager.getId());
+                manager.getId(), JobCategory.SOFTWARE_DEVELOPER);
     }
 
     private User user(String email, Role role) {

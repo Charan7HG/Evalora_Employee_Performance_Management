@@ -29,6 +29,7 @@ import org.springframework.web.util.UriComponentsBuilder;
 import java.net.URI;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -164,6 +165,9 @@ public class EmailOutboxService {
             throw new HrApiException(
                     HrErrorType.CONFLICT, "This email was already accepted by the provider.");
         }
+        if (message.getStatus() == EmailOutboxStatus.PENDING && message.getLastErrorCode() == null) {
+            throw new HrApiException(HrErrorType.CONFLICT, "This email is already queued for delivery.");
+        }
         if (message.getStatus() == EmailOutboxStatus.CANCELLED) {
             throw new HrApiException(
                     HrErrorType.CONFLICT, "This email was cancelled and cannot be retried.");
@@ -213,10 +217,17 @@ public class EmailOutboxService {
 
         EmailOutboxMessage snapshot = requiresNewTx.execute(status -> {
             EmailOutboxMessage msg = outboxRepository.findByIdForUpdate(messageId).orElse(null);
-            if (msg == null || msg.getStatus() != EmailOutboxStatus.PENDING) {
+            OffsetDateTime claimedAt = now();
+            if (msg == null || msg.getStatus() != EmailOutboxStatus.PENDING
+                    || msg.getNextAttemptAt().isAfter(claimedAt)) {
                 return null;
             }
-            return msg;
+            // Claim under the row lock before SMTP. The scheduler and after-commit
+            // worker can both see the same due ID. A crashed worker releases its
+            // claim automatically after five minutes.
+            msg.setNextAttemptAt(claimedAt.plusMinutes(5));
+            msg.setLastErrorCode(null);
+            return outboxRepository.saveAndFlush(msg);
         });
         if (snapshot == null) {
             return;
@@ -305,6 +316,7 @@ public class EmailOutboxService {
             msg.setAttemptCount(msg.getAttemptCount() + 1);
             msg.setLastAttemptAt(now);
             msg.setAcceptedAt(now);
+            msg.setNextAttemptAt(now);
             msg.setLastErrorCode(null);
             outboxRepository.saveAndFlush(msg);
         });
@@ -399,6 +411,8 @@ public class EmailOutboxService {
     }
 
     private static OffsetDateTime now() {
-        return OffsetDateTime.now(ZoneOffset.UTC);
+        // Match the microsecond precision of PostgreSQL/H2 timestamps so a fresh
+        // nextAttemptAt value cannot round up above the immediate claim time.
+        return OffsetDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.MICROS);
     }
 }

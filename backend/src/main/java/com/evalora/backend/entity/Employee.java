@@ -1,6 +1,7 @@
 package com.evalora.backend.entity;
 
 import com.evalora.backend.entity.enums.StaffStatus;
+import com.evalora.backend.entity.enums.JobCategory;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -30,10 +31,7 @@ import java.time.LocalDate;
 @Entity
 @org.hibernate.annotations.Filter(name="workspace")
 @Table(name = "employees",
-        uniqueConstraints = {
-                @UniqueConstraint(name = "uq_employees_user", columnNames = "user_id"),
-                @UniqueConstraint(name = "uq_employees_code", columnNames = "employee_code")
-        })
+        uniqueConstraints = @UniqueConstraint(name = "uq_employees_user", columnNames = "user_id"))
 @Check(constraints = "manager_id IS NULL OR manager_id <> id")
 @Getter
 @Setter
@@ -55,6 +53,11 @@ public class Employee extends CompanyRecord {
 
     @Column(name = "designation", length = 100)
     private String designation;
+
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(name = "job_category", length = 40)
+    private JobCategory jobCategory;
 
     /**
      * Reporting manager. Null only for HR and for managers (managers cannot

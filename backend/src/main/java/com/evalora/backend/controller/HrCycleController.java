@@ -20,6 +20,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -90,6 +91,12 @@ public class HrCycleController {
     public CycleResponse update(@PathVariable Long cycleId,
                                 @Valid @RequestBody CycleRequest request) {
         return performanceCycleService.update(cycleId, request);
+    }
+
+    @DeleteMapping("/{cycleId}")
+    public ResponseEntity<Void> deleteDraft(@PathVariable Long cycleId) {
+        performanceCycleService.deleteDraft(cycleId);
+        return ResponseEntity.noContent().build();
     }
 
     // -------------------------------------------------------------- KPI roster

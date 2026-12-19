@@ -4,6 +4,7 @@ import com.evalora.backend.dto.CreateKpiRequest;
 import com.evalora.backend.dto.KpiResponse;
 import com.evalora.backend.dto.UpdateKpiRequest;
 import com.evalora.backend.entity.KpiMaster;
+import com.evalora.backend.entity.enums.JobCategory;
 import com.evalora.backend.entity.enums.KpiType;
 import com.evalora.backend.exception.HrApiException;
 import com.evalora.backend.exception.HrErrorType;
@@ -15,7 +16,12 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * HR-side management of the reusable KPI catalogue.
@@ -34,6 +40,8 @@ public class KpiManagementService {
     private static final int MAX_NAME_LENGTH = 150;
     private static final int MAX_CATEGORY_LENGTH = 80;
     private static final BigDecimal MAX_WEIGHTAGE = new BigDecimal("100");
+    private static final BigDecimal MANAGER_KPI_WEIGHT_TOTAL = new BigDecimal("75");
+    private static final BigDecimal HR_KPI_WEIGHT_TOTAL = new BigDecimal("25");
 
     private final KpiMasterRepository kpiRepository;
     private final UserRepository userRepository;
@@ -47,19 +55,76 @@ public class KpiManagementService {
 
     @Transactional
     public KpiResponse create(CreateKpiRequest request, Long hrUserId) {
+        validateBatchWeightage(List.of(request));
+        return persist(request, hrUserId);
+    }
+
+    private KpiResponse persist(CreateKpiRequest request, Long hrUserId) {
         KpiMaster kpi = new KpiMaster();
         kpi.setName(normalizeName(request.name()));
         kpi.setDescription(normalizeOptional(request.description()));
         kpi.setCategory(normalizeCategory(request.category()));
+        kpi.setJobCategory(request.jobCategory() == null ? JobCategory.OTHER : request.jobCategory());
         kpi.setKpiType(request.kpiType() == null ? KpiType.MANAGER : request.kpiType());
         kpi.setDefaultWeightage(normalizeWeightage(request.defaultWeightage()));
         kpi.setActive(true);
         kpi.setCreatedBy(userRepository.getReferenceById(hrUserId));
 
-        if (kpiRepository.existsByNameIgnoreCase(kpi.getName())) {
-            throw conflict("A KPI with this name already exists.");
-        }
         return toResponse(save(kpi));
+    }
+
+    @Transactional
+    public List<KpiResponse> createAll(List<CreateKpiRequest> requests, Long hrUserId) {
+        if (requests == null || requests.isEmpty()) {
+            throw invalid("Select at least one KPI.");
+        }
+
+        validateBatchWeightage(requests);
+        return requests.stream().map(request -> persist(request, hrUserId)).toList();
+    }
+
+    private void validateBatchWeightage(List<CreateKpiRequest> requests) {
+        Set<String> normalizedNames = new HashSet<>();
+        Map<JobCategory, Map<KpiType, BigDecimal>> totals = new EnumMap<>(JobCategory.class);
+        for (KpiMaster existing : kpiRepository.findByActiveOrderByIdDesc(true)) {
+            if (existing.getDefaultWeightage() == null) {
+                continue;
+            }
+            JobCategory category = existing.getJobCategory() == null
+                    ? JobCategory.OTHER
+                    : existing.getJobCategory();
+            KpiType type = existing.getKpiType() == null ? KpiType.MANAGER : existing.getKpiType();
+            totals.computeIfAbsent(category, ignored -> new EnumMap<>(KpiType.class))
+                    .merge(type, existing.getDefaultWeightage(), BigDecimal::add);
+        }
+        Set<JobCategory> changedCategories = new HashSet<>();
+        for (CreateKpiRequest request : requests) {
+            String name = normalizeName(request.name()).toLowerCase(Locale.ROOT);
+            if (!normalizedNames.add(name) || kpiRepository.existsByNameIgnoreCase(name)) {
+                throw conflict("A KPI with this name already exists.");
+            }
+            if (request.defaultWeightage() == null) {
+                throw invalid("Enter a weight for every selected KPI.");
+            }
+            BigDecimal weightage = normalizeWeightage(request.defaultWeightage());
+            JobCategory category = request.jobCategory() == null
+                    ? JobCategory.OTHER
+                    : request.jobCategory();
+            KpiType type = request.kpiType() == null ? KpiType.MANAGER : request.kpiType();
+            totals.computeIfAbsent(category, ignored -> new EnumMap<>(KpiType.class))
+                    .merge(type, weightage, BigDecimal::add);
+            changedCategories.add(category);
+        }
+        for (JobCategory category : changedCategories) {
+            Map<KpiType, BigDecimal> categoryTotals = totals.get(category);
+            if (categoryTotals.getOrDefault(KpiType.MANAGER, BigDecimal.ZERO)
+                    .compareTo(MANAGER_KPI_WEIGHT_TOTAL) != 0
+                    || categoryTotals.getOrDefault(KpiType.HR, BigDecimal.ZERO)
+                    .compareTo(HR_KPI_WEIGHT_TOTAL) != 0) {
+                throw invalid("For each job category, manager KPI weights must total 75% and HR KPI weights must total 25%.");
+            }
+        }
+
     }
 
     // -------------------------------------------------------------------- read
@@ -91,6 +156,9 @@ public class KpiManagementService {
         kpi.setName(name);
         kpi.setDescription(normalizeOptional(request.description()));
         kpi.setCategory(normalizeCategory(request.category()));
+        if (request.jobCategory() != null) {
+            kpi.setJobCategory(request.jobCategory());
+        }
         // A request without a type keeps the stored classification.
         kpi.setKpiType(request.kpiType() == null ? kpi.getKpiType() : request.kpiType());
         kpi.setDefaultWeightage(normalizeWeightage(request.defaultWeightage()));
@@ -143,6 +211,7 @@ public class KpiManagementService {
                 kpi.getName(),
                 kpi.getDescription(),
                 kpi.getCategory(),
+                kpi.getJobCategory() == null ? JobCategory.OTHER.name() : kpi.getJobCategory().name(),
                 kpi.getKpiType() == null ? KpiType.MANAGER.name() : kpi.getKpiType().name(),
                 kpi.getDefaultWeightage(),
                 kpi.isActive(),

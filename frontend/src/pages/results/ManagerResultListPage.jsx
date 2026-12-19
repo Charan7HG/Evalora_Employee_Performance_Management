@@ -13,9 +13,8 @@ export default function ManagerResultListPage() {
       <p className="dashboard-eyebrow">Manager workspace</p>
       <h1 id="manager-result-list-title">Published results for your team</h1>
       <p className="dashboard-intro">
-        Published results for employees whose assignment for that cycle names you as
-        the reviewing manager. The backend applies this ownership rule and the frontend
-        sends no manager or employee identity.
+        Published results for employees assigned to you as the reviewing manager
+        for that performance cycle.
       </p>
       <ManagementRequestState error={error} isLoading={isLoading} onRetry={retry} />
       {data && !error && (

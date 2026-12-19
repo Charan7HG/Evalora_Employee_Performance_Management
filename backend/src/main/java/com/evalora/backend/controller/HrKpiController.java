@@ -1,6 +1,7 @@
 package com.evalora.backend.controller;
 
 import com.evalora.backend.dto.CreateKpiRequest;
+import com.evalora.backend.dto.CreateKpiBatchRequest;
 import com.evalora.backend.dto.KpiResponse;
 import com.evalora.backend.dto.UpdateKpiRequest;
 import com.evalora.backend.exception.HrApiException;
@@ -56,6 +57,15 @@ public class HrKpiController {
             @AuthenticationPrincipal EvaloraPrincipal principal,
             @Valid @RequestBody CreateKpiRequest request) {
         KpiResponse response = kpiManagementService.create(request, principal.getUserId());
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    @PostMapping("/batch")
+    public ResponseEntity<List<KpiResponse>> createBatch(
+            @AuthenticationPrincipal EvaloraPrincipal principal,
+            @Valid @RequestBody CreateKpiBatchRequest request) {
+        List<KpiResponse> response =
+                kpiManagementService.createAll(request.kpis(), principal.getUserId());
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 

@@ -172,12 +172,19 @@ Restart the terminal afterwards. In IntelliJ IDEA you can instead put them in th
 
 The schema is created and versioned by Flyway. Hibernate never creates or alters tables.
 
-```
-database/migrations/V1__init_schema.sql                                   the 13 original tables, constraints and indexes
-database/migrations/V2__employee_manager_assignments.sql                  append-only reporting-line history (Phase 3B4)
-database/migrations/V3__case_insensitive_employee_code_uniqueness.sql     LOWER(employee_code) unique index (Phase 3B4)
-database/migrations/V4__kpi_type_classification.sql                       kpi_type on kpi_master / employee_kpis (Phase 5C)
-database/migrations/V5__hr_kpi_dual_rating.sql                            separate HR and manager KPI ratings (Phase 5E)
+```text
+database/migrations/V1__init_schema.sql
+database/migrations/V2__employee_manager_assignments.sql
+database/migrations/V3__case_insensitive_employee_code_uniqueness.sql
+database/migrations/V4__kpi_type_classification.sql
+database/migrations/V5__hr_kpi_dual_rating.sql
+database/migrations/V6__activation_token_and_token_version.sql
+database/migrations/V7__fix_activation_token_helpers.sql
+database/migrations/V8__hr_registration_requests.sql
+database/migrations/V9__hr_registration_hardening.sql
+database/migrations/V10__company_boundaries.sql
+database/migrations/V11__job_category_kpi_assignment.sql
+database/migrations/V12__employee_job_category.sql
 ```
 
 `V1` is frozen — it must never be edited or renamed, because Flyway validates its checksum on every startup. Phase 3B4
@@ -497,7 +504,8 @@ The security layer is active as soon as the application starts:
 - Role and account status are always read from the database, never from the token.
 - `/api/hr/**` requires `ROLE_HR`; every other protected path still requires only authentication.
 - Login failures are tracked: five wrong passwords lock the account for five minutes (`423 ACCOUNT_LOCKED`).
-- `GET /api/auth/me` returns the caller's id, email and current database role.
+- `GET /api/auth/me` returns the caller's id, email, current database role, profile name and associated company name
+  when available.
 - `POST /api/auth/logout` is stateless: it returns a confirmation and the client discards its token. There is no
   session, blacklist or revocation table.
 
@@ -552,8 +560,9 @@ format, claims and test coverage are in `docs/SECURITY_DESIGN.md`.
 
 ### Development-only HR account
 
-HR is the only role that can manage staff, and there is no public registration, no HR-creation endpoint and no
-`ADMIN` role. On a fresh local database the first HR account comes from a `dev`-only seeder:
+HR manages staff within its company. For regular onboarding, configure the global ADMIN account using the
+[admin setup guide](global-admin.md), register at `/hr/register`, verify the email address and approve the request
+in the admin dashboard. For local development, the optional HR seeder also works on a fresh database.
 
 1. Set `EVALORA_BOOTSTRAP_HR_EMAIL` and `EVALORA_BOOTSTRAP_HR_PASSWORD` in the same terminal (section 4).
 2. Start the backend with `--spring.profiles.active=dev` (section 6).
@@ -664,15 +673,16 @@ Errors use the same JSON shape as the rest of the API and never expose stack tra
 
 ---
 
-## 12. KPI management (Phase 3C)
+## 12. KPI management
 
 HR maintains the reusable KPI catalogue used by future performance cycles. Only `ROLE_HR` may call these endpoints;
-EMPLOYEE and MANAGER callers get 403 and unauthenticated callers get 401. No schema change was needed — the existing
-`kpi_master` table and its `LOWER(name)` unique index are reused.
+EMPLOYEE and MANAGER callers get 403 and unauthenticated callers get 401. Flyway V11 adds a job category to each KPI
+and to each employee's cycle assignment. Existing rows are kept and default to `OTHER`.
 
 | Method | Path | Purpose |
 |---|---|---|
 | `POST` | `/api/hr/kpis` | Create a KPI (always active) |
+| `POST` | `/api/hr/kpis/batch` | Create selected KPIs together |
 | `GET` | `/api/hr/kpis` | List KPIs, newest first; optional `?active=true\|false` |
 | `GET` | `/api/hr/kpis/{id}` | One KPI |
 | `PUT` | `/api/hr/kpis/{id}` | Update the editable catalogue fields |
@@ -688,6 +698,10 @@ $kpi = '{"name":"Delivery Quality","description":"Meets agreed deadlines.","cate
 Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/hr/kpis `
   -Headers $headers -ContentType "application/json" -Body $kpi
 ```
+
+The KPI builder suggests common KPIs by job category. A batch needs a positive
+weight for every selected KPI. Weights for each job category must total exactly
+100%. This does not change the final score's 75% manager and 25% HR split.
 
 The create response is HTTP 201; list, get, update and state changes return 200:
 
@@ -752,8 +766,8 @@ These KPI endpoints do not create performance cycles, assign KPIs to employees, 
 ## 13. Performance cycle management (Phase 3D)
 
 HR creates a performance cycle, chooses KPIs and their weights, assigns employees and reviewing managers, then
-publishes the cycle. Every endpoint requires `ROLE_HR`. **No schema change was needed:** Phase 3D reuses the V1
-`performance_cycles`, `cycle_kpis`, `employee_assignments` and `employee_kpis` tables and the V1/V2 constraints.
+publishes the cycle. Every endpoint requires `ROLE_HR`. Flyway V11 adds `job_category` to the employee cycle
+assignment so each employee receives only relevant KPIs.
 
 | Method | Path | Purpose |
 |---|---|---|
@@ -806,17 +820,17 @@ happens before any row is deleted or inserted, so a rejected request leaves the 
 ```json
 {
   "kpis": [
-    { "kpiId": 1, "weightage": 60.00 },
-    { "kpiId": 2, "weightage": 40.00 }
+    { "kpiId": 1, "weightage": 75.00 },
+    { "kpiId": 2, "weightage": 25.00 }
   ]
 }
 ```
 
 - Only active KPIs from `kpi_master` may be selected; unknown ids return 404 and inactive KPIs return 400.
 - A KPI may appear only once per cycle.
-- Use `null` for every weight to select **average mode** (the stored `cycle_kpis.weightage` is null).
-- Otherwise every weight must be non-null, `0 < w <= 100`, with at most 2 decimal places, and the total must be
-  exactly `100.00`. Partial configuration is rejected.
+- For every employee job category, manager KPIs must total 75% and HR KPIs 25%. The example above
+  assumes a manager KPI followed by an HR KPI in the same category. Provide positive weights with at most
+  two decimal places. The cycle uses the employee profile category and freezes it at publication.
 - Weights use `BigDecimal` and are stored with scale 2.
 - Configuring a cycle weight never changes `kpi_master.default_weightage`.
 - KPIs, employees and the cycle itself are immutable after publication. Later changes to `kpi_master` never rewrite
@@ -842,6 +856,7 @@ happens before any row is deleted or inserted, so a rejected request leaves the 
   `employee_manager_assignments` row, falling back to `employees.manager_id`).
 - An explicit `managerId` sets **only the reviewing-manager snapshot of this cycle**. It does not change the
   employee's current reporting line or the append-only `employee_manager_assignments` history.
+- Set `jobCategory` on each employee profile. The server uses the profile when saving and publishing the roster.
 - Employee and manager rows are locked while the roster is validated, in ascending id order, so a concurrent
   reassignment or deactivation cannot slip in unnoticed.
 - The draft roster is stored in `employee_assignments` with status `SELF_ASSESSMENT_PENDING`; publication reuses
@@ -950,7 +965,7 @@ Invoke-RestMethod -Uri http://localhost:8080/api/employee/self-assessments/cycle
       "name": "Delivery Quality",
       "description": "Meets agreed deadlines.",
       "category": "Delivery",
-      "weightage": 60.00,
+      "weightage": 75.00,
       "rating": 4,
       "comment": "Delivered every milestone on time."
     }
@@ -1136,8 +1151,8 @@ no longer appear in the queue.
 The detail response keeps the three opinions separate and never merges them:
 
 1. **Employee self-assessment** - `selfRating` / `selfComment`, reference only (0%).
-2. **Manager assessment** - `managerRating` / `managerComment` (75% of the final score).
-3. **HR assessment** - `hrRating` / `hrComment` (25% of the final score).
+2. **Manager assessment** - `managerRating` / `managerComment` (all KPIs).
+3. **HR assessment** - `hrRating` / `hrComment` (HR KPIs only).
 
 Frozen `employee_kpis` snapshot fields (name, description, category, weightage) are returned for context. Phase 3G
 draft review does not calculate scores or write results. Phase 3H applies the scoring rules at submission, using the
@@ -1176,10 +1191,9 @@ whole operation back.
 
 The result is computed with `BigDecimal` only:
 
-- Final KPI score = `manager_rating * 0.75 + hr_rating * 0.25`. The self-rating contributes 0%.
-- Weighted mode applies only when every frozen KPI weight is present and totals exactly 100.00:
-  `sum(final KPI score * weightage) / 100`.
-- Average mode applies only when every weight is `NULL`: `sum(final KPI scores) / number of KPIs`.
+- Manager KPIs use the manager rating. HR KPIs use the average of both ratings. Self-ratings have no weight.
+- The two group scores contribute 75% and 25% respectively. See [scoring logic](SCORING_LOGIC.md) for the
+  detailed formula, rounding and legacy behavior.
 - The overall score is rounded once, `HALF_UP`, to exactly two decimals. Mixed, partial, zero, negative, over-100 or
   non-100 weights are rejected; there is no silent fallback.
 

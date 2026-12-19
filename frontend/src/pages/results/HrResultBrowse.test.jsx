@@ -195,11 +195,29 @@ describe('HR results by cycle', () => {
     renderApp()
     await screen.findByText('Eve Employee')
 
-    await user.type(screen.getByLabelText('Search employees'), 'oscar')
+    const search = screen.getByLabelText('Search employees')
+    expect(search.placeholder).toBe('Search by name or code')
+    await user.type(search, 'oscar')
 
     expect(screen.getByText('Oscar Other')).toBeTruthy()
     expect(screen.queryByText('Eve Employee')).toBeNull()
     expect(screen.queryByText('Quinn Tester')).toBeNull()
+  })
+
+  it('searches by employee code but not by department or designation', async () => {
+    const user = userEvent.setup()
+    renderApp()
+    await screen.findByText('Eve Employee')
+
+    const search = screen.getByLabelText('Search employees')
+    await user.type(search, 'EMP-022')
+    expect(screen.getByText('Oscar Other')).toBeTruthy()
+    expect(screen.queryByText('Eve Employee')).toBeNull()
+
+    await user.clear(search)
+    await user.type(search, 'Engineering')
+    expect(screen.queryByText('Eve Employee')).toBeNull()
+    expect(screen.queryByText('Oscar Other')).toBeNull()
   })
 
   it('switches to a historical cycle without mixing results', async () => {

@@ -132,22 +132,14 @@ These pages use the shared Axios client and the backend staff API:
 
 `status` supports `ACTIVE` and `INACTIVE`. The search box filters the returned
 list in the browser; the backend does not provide search or pagination. Employee
-creation loads active managers for the optional reporting-manager selection.
-Manager accounts cannot be assigned a manager.
+creation requires an active manager and the employee's job category. Managers cannot be assigned a manager.
 
-Creation sends the backend `CreateStaffRequest` fields: `firstName`, `lastName`,
-`email`, `employeeCode`, optional `department`, `designation`, `joiningDate`,
-required `initialPassword`, and optional `managerId` for employees. The role is
-never included in the request body: the employee and manager endpoints choose
-`EMPLOYEE` and `MANAGER` respectively, and creation never depends on a
-follow-up request. The optional employee `managerId` is applied in that same
-POST. Client-side checks validate required names/code/email, DTO length limits,
-and the backend password rule (8+ characters with a letter, number, and special
-character). The server remains the source of truth for validation and
-uniqueness.
+The creation form sends first name, last name, email and optional department, designation and joining date.
+The server generates the employee code. Employee creation also sends `managerId` and `jobCategory`.
+The endpoint determines the role. The new account holder sets their password through an emailed activation link.
 
 Updates send only `firstName`, `lastName`, `email`, `employeeCode`,
-`department`, `designation`, and `joiningDate`, matching `UpdateStaffRequest`.
+`department`, `designation`, `joiningDate` and the employee job category, matching `UpdateStaffRequest`.
 Role, account status, password, user ID, and manager assignment are not
 included in profile updates. The response exposes profile IDs and safe profile
 details, but no password hash, token, or lockout state.
@@ -212,12 +204,10 @@ remain unchanged. The KPI pages use the shared Axios client through
 
 The list supports All, Active, and Inactive backend filters plus browser-side
 search by name or category, and paginates the filtered list (10 per page;
-pagination controls appear only when needed). Forms send only `name`,
-`description`, `category`, and `defaultWeightage`; optional blank description,
-category, and weightage are sent as `null`. Client-side validation matches the
-backend rules: trimmed required name up to 150 characters, optional category
-up to 80 characters, and optional weightage greater than 0 through 100 with at
-most two decimal places. The backend creates KPIs active by default. Status
+pagination controls appear only when needed). The builder submits selected KPIs to `POST /api/hr/kpis/batch`.
+Each selection has a name, job category, assessment type and weight, with an optional description and group.
+The totals include existing active KPIs for that job. Manager weights must total 75% and HR weights 25%.
+The backend creates KPIs active by default. Status
 changes require confirmation, disable duplicate submissions while pending,
 and refresh the list or details after success. Backend conflict messages are
 shown without optimistic status changes or hard deletion.
@@ -319,18 +309,10 @@ assignments are shown from the cycle snapshot response, and currently assigned
 KPIs that are no longer active are identified so HR can remove them from the
 replacement selection. Duplicate entries are prevented by the selection UI.
 
-Choose one explicit weightage mode:
-
-- **Configure weightages:** every selected KPI must have a positive value no
-  greater than 100, with at most two decimal places. The total must equal
-  exactly 100.00%. Running total and remainder are displayed.
-- **Use equal/unweighted scoring:** all selected KPI weightages are sent as
-  `null`, so the backend uses its average mode.
-
-Switching modes clears all weightage inputs; partial weighted/unweighted mixes
-are rejected. The UI requires at least one KPI selection before saving. The
-backend also permits an empty replacement to clear a cycle's KPI collection,
-but this UI intentionally follows the requested non-empty-selection rule.
+Save the employee roster first. The editor lists active KPIs for the job categories on those profiles.
+Select both assessment types for each category. Manager weights must total 75% and HR weights 25%.
+Use positive values with up to two decimal places. **Fix KPI assignments** reopens the editor to resolve
+missing categories or remove mismatched selections before publishing.
 
 KPI assignment is available only while the cycle is `DRAFT`. Other statuses
 show the assigned KPI snapshots read-only. Before replacing the selection, the
@@ -519,8 +501,7 @@ finalization endpoint. The backend transitions `HR_REVIEW_PENDING` to
 `COMPLETED`, persists its unpublished performance result, and returns status
 only. The page displays the completion status and makes fields read-only; it
 does not calculate scores, expose result values, or implement result
-publication. Backend scoring remains authoritative: manager ratings contribute
-75%, HR ratings 25%, and employee self-ratings 0%.
+publication. The manager group contributes 75%, the dual-rated HR group 25%, and self-ratings 0%.
 The detail page refreshes status after finalization; returning to the queue
 loads the current backend queue again.
 
@@ -548,8 +529,8 @@ shows employee identity, cycle details and frozen KPI snapshots. Employee
 self-ratings and comments are visibly marked read-only and reference-only.
 Managers can select numeric ratings 1–5 and add optional comments. The backend
 defines no comment length limit. KPI snapshots, employee ratings/comments,
-cycle data, and manager assignment are not editable. Manager ratings carry
-75% of the final score; employee ratings are reference-only at 0%. No scoring
+cycle data, and manager assignment are not editable. Managers rate all KPIs. The manager group carries
+75% of the final score and manager ratings also contribute to the HR group. Self-ratings carry no weight. No scoring
 is calculated in this phase.
 
 The manager API contracts, implemented in `src/api/managerAssessmentApi.js`,

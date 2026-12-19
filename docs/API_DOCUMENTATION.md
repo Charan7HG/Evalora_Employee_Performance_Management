@@ -87,22 +87,23 @@ response is ordered by full name and is not paginated.
   "firstName": "Asha",
   "lastName": "Rao",
   "email": "asha@example.test",
-  "employeeCode": "EMP-021",
   "department": "Engineering",
   "designation": "Developer",
   "joiningDate": "2026-01-05",
-  "initialPassword": "Employee@2026",
-  "managerId": 31
+  "managerId": 31,
+  "jobCategory": "SOFTWARE_DEVELOPER"
 }
 ```
 
-`firstName`, `lastName`, `email`, `employeeCode` and `initialPassword` are
-required. `department` and `designation` are limited to 100 characters,
-`firstName` and `lastName` to 75 each, `email` to 255 and `employeeCode` to 30.
-The combined full name is limited to 150 characters. Email is trimmed and
-matched case-insensitively. The password must be at least 8 characters and
-contain a letter, a number and a special (non-alphanumeric, non-whitespace)
-character. The response is `201 Created` with a `StaffResponse`.
+`firstName`, `lastName` and `email` are required. The server generates a unique
+`MGR-####` or `EMP-####` employee code using the new account ID; a numeric suffix
+is added if a legacy code already uses that value in the company. The optional
+`employeeCode` field is accepted for older clients but ignored. HR does not set
+an initial password; the account is activated through its email link. The
+department and designation are limited to 100 characters, first and last names
+to 75 each, and email to 255. The combined full name is limited to 150
+characters. Email is trimmed and matched case-insensitively. The response is
+`201 Created` with a `StaffResponse` containing the generated code.
 
 `managerId` is required for employees and is accepted only for that role.
 Omitting it or sending `null` returns `400 A reporting manager is required for
@@ -112,6 +113,9 @@ and have an enabled login. The initial employee reporting assignment is
 recorded in reporting history; no follow-up request is needed. HR and Manager
 account creation do not require a reporting manager. Existing employees and
 their nullable `employees.manager_id` values are unchanged by this rule.
+Employee creation also requires a `jobCategory`; managers do not have one.
+HR sets or updates this category on the employee profile. Existing profiles
+remain unset until HR classifies them.
 
 The employee form loads eligible options from `GET /api/hr/managers?status=ACTIVE`.
 Only enabled active managers are offered. If none are available, HR must create
@@ -122,7 +126,7 @@ employee to a performance cycle; cycle assignment remains a separate HR action.
 
 `StaffResponse` contains `id` (employee profile ID), `userId`, `employeeCode`,
 `fullName`, `email`, `role`, `department`, `designation`, `joiningDate`,
-`status`, `accountEnabled`, `managerId`, `managerName`, `createdAt` and
+`jobCategory`, `status`, `accountEnabled`, `managerId`, `managerName`, `createdAt` and
 `updatedAt`. `managerId` and `managerName` are null when no manager is assigned.
 No password hash, token or lockout state is returned.
 
@@ -134,17 +138,18 @@ No password hash, token or lockout state is returned.
   "firstName": "Asha",
   "lastName": "Rao",
   "email": "asha@example.test",
-  "employeeCode": "EMP-021",
   "department": "Product",
   "designation": "Engineer",
-  "joiningDate": "2026-01-05"
+  "joiningDate": "2026-01-05",
+  "jobCategory": "SOFTWARE_DEVELOPER"
 }
 ```
 
-The same name, email, employee-code and optional-field limits apply. Role,
-account status, password, user ID and manager assignment are deliberately not
-accepted. An ID belonging to the other role returns `404`, not a role error.
-Duplicate email or employee code returns `409`.
+The same name, email and optional-field limits apply. Generated employee codes
+are preserved during profile updates; the optional `employeeCode` field is
+ignored for compatibility. Role, account status, password, user ID and manager
+assignment are deliberately not accepted. An ID belonging to the other role
+returns `404`, not a role error. Duplicate email returns `409`.
 
 ### Assign a reporting manager
 
@@ -191,6 +196,7 @@ authenticated HR user as its creator.
 | Method | Path | Purpose |
 |---|---|---|
 | `POST` | `/api/hr/kpis` | Create a KPI |
+| `POST` | `/api/hr/kpis/batch` | Create selected KPIs together |
 | `GET` | `/api/hr/kpis` | List every KPI |
 | `GET` | `/api/hr/kpis?active=true` | List only active (or `false` for inactive) KPIs |
 | `GET` | `/api/hr/kpis/{kpiId}` | Read one KPI |
@@ -205,19 +211,31 @@ Create and update accept:
   "name": "Delivery Quality",
   "description": "Meets agreed deadlines.",
   "category": "Delivery",
+  "jobCategory": "SOFTWARE_DEVELOPER",
+  "kpiType": "MANAGER",
   "defaultWeightage": 25
 }
 ```
 
 `name` is required, trimmed, limited to 150 characters and unique
-case-insensitively. `category` is optional and limited to 80 characters.
+case-insensitively. `jobCategory` is one of `SOFTWARE_DEVELOPER`, `QA_TESTER`,
+`DEVOPS_ENGINEER`, `DATA_ANALYST`, `UI_UX_DESIGNER` or `OTHER`; omitted values
+use `OTHER`. `kpiType` is `MANAGER` or `HR`. `category` is an optional KPI
+group label and is limited to 80 characters.
 `description` is optional and unbounded because the database column is `TEXT`.
 `defaultWeightage` is optional; when present it must be greater than 0 and at
 most 100, with no more than 2 decimal places. Blank optional strings are stored
 as `null`.
 
+`POST /api/hr/kpis/batch` accepts `{ "kpis": [ ... ] }` with the same fields.
+Every KPI must have a positive weight. For each job category, manager-assessed
+KPI weights must total 75% and HR-assessed KPI weights must total 25%; existing
+active KPI weights count toward those totals. The batch is saved in one
+transaction, so an invalid weight or duplicate name does not leave partial
+records.
+
 Create returns `201 Created`. `KpiResponse` contains `id`, `name`,
-`description`, `category`, `defaultWeightage`, `active`, `createdById`,
+`description`, `category`, `jobCategory`, `kpiType`, `defaultWeightage`, `active`, `createdById`,
 `createdAt` and `updatedAt`. Unknown IDs return `404`; duplicate names return
 `409`; invalid fields return `400`; deactivating an inactive KPI or reactivating
 an active one returns `409`.
@@ -234,6 +252,7 @@ publication operation.
 | `GET` | `/api/hr/cycles` | List cycles, newest ID first |
 | `GET` | `/api/hr/cycles/{cycleId}` | Read one cycle |
 | `PUT` | `/api/hr/cycles/{cycleId}` | Replace DRAFT cycle fields |
+| `DELETE` | `/api/hr/cycles/{cycleId}` | Delete a draft and its assignments |
 
 Create and update accept `CycleRequest`:
 
@@ -272,22 +291,22 @@ cycle and accepts:
 ```json
 {
   "kpis": [
-    { "kpiId": 8, "weightage": 60 },
-    { "kpiId": 9, "weightage": 40 }
+    { "kpiId": 8, "weightage": 75 },
+    { "kpiId": 9, "weightage": 25 }
   ]
 }
 ```
 
 `kpis` is required. An empty list is accepted by the backend and clears the
 selection. Each entry needs `kpiId`; duplicate IDs return `400`. The KPI must
-exist (`404` otherwise) and be active (`400` otherwise). Weightages must be all
-`null` (equal/unweighted mode) or all non-null values greater than 0 and at most
-100 with no more than 2 decimal places, totaling exactly `100.00`; mixed,
-invalid or non-total values return `400`.
+exist (`404` otherwise) and be active (`400` otherwise). Each weight must be positive and have at most two decimal places.
+For every job category represented on the roster, manager KPIs must total 75% and HR KPIs 25%.
+Mismatched categories or invalid totals return `400`.
 
 The response is the replacement list of `CycleKpiResponse` values with `id`
-(the cycle-KPI row ID), `kpiId`, `name`, `description`, `category` and
-`weightage`. Only a `DRAFT` cycle can be changed; otherwise `409`.
+(the cycle-KPI row ID), `kpiId`, `name`, `description`, `category`,
+`jobCategory`, `kpiType` and `weightage`. Only a `DRAFT` cycle can be changed;
+otherwise `409`.
 
 ## Cycle employee assignment APIs
 
@@ -308,7 +327,11 @@ cycle and accepts:
 roster. Each entry needs `employeeId`; duplicate employee IDs return `400`.
 `managerId` is optional: when omitted, the employee's current reporting manager
 is used, and `400` is returned if there is none. Explicit cycle managers do not
-rewrite reporting history.
+rewrite reporting history. The server reads the category from the employee profile. An optional legacy
+`jobCategory` field cannot override it. Assign a category on the profile before adding the employee.
+
+When a cycle is published, each employee receives only the KPIs matching their
+current profile category. Publication freezes the category and rejects missing or unrelated KPIs.
 
 The selected employee must exist (`404`), have the `EMPLOYEE` role (`400`),
 and be active with an enabled login (`409`). The selected manager must exist
@@ -317,8 +340,9 @@ and be active with an enabled login (`409`). The selected manager must exist
 `SELF_ASSESSMENT_PENDING`.
 
 The response is `CycleEmployeeResponse[]` with `id` (assignment row ID),
-`employeeId`, `employeeCode`, `employeeName`, `managerId`, `managerName` and
-`status`. Only a `DRAFT` cycle can be changed; otherwise `409`.
+`employeeId`, `employeeCode`, `employeeName`, `managerId`, `managerName`,
+`jobCategory` and `status`. Only a `DRAFT` cycle can be changed; otherwise
+`409`.
 
 ## Cycle publication API
 

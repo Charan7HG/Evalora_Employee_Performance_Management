@@ -10,6 +10,7 @@ import com.evalora.backend.entity.EmployeeManagerAssignment;
 import com.evalora.backend.entity.ActivationTokenEntity;
 import com.evalora.backend.entity.User;
 import com.evalora.backend.entity.enums.Role;
+import com.evalora.backend.entity.enums.JobCategory;
 import com.evalora.backend.entity.enums.StaffStatus;
 import com.evalora.backend.repository.ActivationTokenRepository;
 import com.evalora.backend.repository.EmployeeManagerAssignmentRepository;
@@ -137,9 +138,10 @@ class HrEmployeeManagementIntegrationTest {
         assertThat(created.role()).isEqualTo("EMPLOYEE");
         assertThat(created.email()).isEqualTo("asha.rao@evalora.local");
         assertThat(created.fullName()).isEqualTo("Asha Rao");
-        assertThat(created.employeeCode()).isEqualTo("EMP-001");
+        assertThat(created.employeeCode()).isEqualTo(generatedCode("EMP", created.userId()));
         assertThat(created.department()).isEqualTo("Engineering");
         assertThat(created.designation()).isEqualTo("Developer");
+        assertThat(created.jobCategory()).isEqualTo(JobCategory.SOFTWARE_DEVELOPER.name());
         assertThat(created.joiningDate()).isEqualTo(LocalDate.of(2026, 1, 5));
         assertThat(created.status()).isEqualTo("ACTIVE");
         assertThat(created.accountEnabled()).isFalse();
@@ -154,10 +156,29 @@ class HrEmployeeManagementIntegrationTest {
 
         Employee employee = employeeRepository.findByUser_Id(user.getId()).orElseThrow();
         assertThat(employee.getFullName()).isEqualTo("Asha Rao");
+        assertThat(employee.getEmployeeCode()).isEqualTo(created.employeeCode());
+        assertThat(user.getCompanyId()).isEqualTo(hrUser.getCompanyId());
+        assertThat(employee.getCompanyId()).isEqualTo(hrProfile.getCompanyId());
         assertThat(employee.getStatus()).isEqualTo(StaffStatus.ACTIVE);
         assertThat(employee.getManager().getId()).isEqualTo(created.managerId());
         assertThat(assignmentRepository.findByEmployee_IdAndEffectiveToIsNull(employee.getId()))
                 .hasSize(1);
+    }
+
+    @Test
+    void employeeCreationRequiresAJobCategory() throws Exception {
+        CreateStaffRequest request = new CreateStaffRequest(
+                "Asha", "Rao", "asha.category@evalora.local", null,
+                "Engineering", "Developer", LocalDate.of(2026, 1, 5),
+                null, null);
+
+        mockMvc.perform(authed(post("/api/hr/employees"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(request)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("An employee job category is required."));
+
+        assertThat(userRepository.findByEmailIgnoreCase("asha.category@evalora.local")).isEmpty();
     }
 
     @Test
@@ -166,11 +187,15 @@ class HrEmployeeManagementIntegrationTest {
 
         assertThat(created.role()).isEqualTo("MANAGER");
         assertThat(created.email()).isEqualTo("manager.one@evalora.local");
+        assertThat(created.employeeCode()).isEqualTo(generatedCode("MGR", created.userId()));
         assertThat(created.accountEnabled()).isFalse();
         assertThat(created.managerId()).isNull();
 
         User user = userRepository.findByEmailIgnoreCase("manager.one@evalora.local").orElseThrow();
         assertThat(user.getRole()).isEqualTo(Role.MANAGER);
+        assertThat(user.getCompanyId()).isEqualTo(hrUser.getCompanyId());
+        assertThat(employeeRepository.findByUser_Id(user.getId()).orElseThrow().getCompanyId())
+                .isEqualTo(hrProfile.getCompanyId());
         assertThat(user.isEnabled()).isTrue();
         assertThat(passwordEncoder.matches(ACTIVATION_PASSWORD, user.getPasswordHash())).isTrue();
         assertThat(assignmentRepository.count()).isZero();
@@ -415,7 +440,7 @@ class HrEmployeeManagementIntegrationTest {
 
         mockMvc.perform(authed(get("/api/manager/direct-reports"), jwtService.generateToken(selectedManager)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].employeeCode").value("EMP-010"))
+                .andExpect(jsonPath("$[0].employeeCode").value(employee.employeeCode()))
                 .andExpect(jsonPath("$[0].fullName").value("Asha Rao"));
 
         mockMvc.perform(authed(get("/api/manager/direct-reports"), jwtService.generateToken(otherManager)))
@@ -441,7 +466,7 @@ class HrEmployeeManagementIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json(Map.of(
                                 "firstName", "Asha", "lastName", "Rao", "email", "asha@evalora.local",
-                                "employeeCode", "EMP-001", "department", "Engineering",
+                                "employeeCode", "EMP-001", "jobCategory", "SOFTWARE_DEVELOPER", "department", "Engineering",
                                 "designation", "Developer", "joiningDate", "2026-01-05"))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message")
@@ -492,15 +517,20 @@ class HrEmployeeManagementIntegrationTest {
     }
 
     @Test
-    void duplicateEmployeeCodeIsRejected() throws Exception {
-        createEmployee("EMP-001", "asha@evalora.local");
+    void managerAndEmployeeCodesAreGeneratedAndUniqueWithinTheCompany() throws Exception {
+        StaffResponse manager = createManager("MGR-001", "manager@evalora.local");
+        StaffResponse secondManager = createManager("MGR-001", "manager.two@evalora.local");
+        StaffResponse employee = createEmployee("EMP-001", "asha@evalora.local", manager.id());
+        StaffResponse secondEmployee = createEmployee("EMP-001", "second@evalora.local", manager.id());
 
-        mockMvc.perform(authed(post("/api/hr/employees"))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(json(createRequest("Another", "Person", "other@evalora.local",
-                                "emp-001", null))))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.message").value("An employee with this code already exists."));
+        assertThat(manager.employeeCode()).isEqualTo(generatedCode("MGR", manager.userId()));
+        assertThat(secondManager.employeeCode()).isEqualTo(generatedCode("MGR", secondManager.userId()));
+        assertThat(employee.employeeCode()).isEqualTo(generatedCode("EMP", employee.userId()));
+        assertThat(secondEmployee.employeeCode()).isEqualTo(generatedCode("EMP", secondEmployee.userId()));
+        assertThat(manager.employeeCode()).isNotEqualTo(secondManager.employeeCode());
+        assertThat(employee.employeeCode()).isNotEqualTo(secondEmployee.employeeCode());
+        assertThat(employeeRepository.findByUser_Id(employee.userId()).orElseThrow().getEmployeeCode())
+                .isEqualTo(employee.employeeCode());
     }
 
     @Test
@@ -639,7 +669,7 @@ class HrEmployeeManagementIntegrationTest {
 
         mockMvc.perform(authed(get("/api/hr/employees/{id}", employee.id())))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.employeeCode").value("EMP-001"))
+                .andExpect(jsonPath("$.employeeCode").value(employee.employeeCode()))
                 .andExpect(jsonPath("$.passwordHash").doesNotExist())
                 .andExpect(jsonPath("$.password").doesNotExist());
 
@@ -672,10 +702,11 @@ class HrEmployeeManagementIntegrationTest {
         mockMvc.perform(authed(put("/api/hr/employees/{id}", employee.id()))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json(new UpdateStaffRequest("Asha", "Rao-Sharma", " ASHA.NEW@Evalora.Local ",
-                                "EMP-100", "Product", "Senior Developer", LocalDate.of(2025, 6, 1)))))
+                                "EMP-100", "Product", "Senior Developer", LocalDate.of(2025, 6, 1),
+                                JobCategory.SOFTWARE_DEVELOPER))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.email").value("asha.new@evalora.local"))
-                .andExpect(jsonPath("$.employeeCode").value("EMP-100"))
+                .andExpect(jsonPath("$.employeeCode").value(employee.employeeCode()))
                 .andExpect(jsonPath("$.fullName").value("Asha Rao-Sharma"))
                 .andExpect(jsonPath("$.department").value("Product"))
                 .andExpect(jsonPath("$.role").value("EMPLOYEE"))
@@ -686,6 +717,8 @@ class HrEmployeeManagementIntegrationTest {
         assertThat(user.getEmail()).isEqualTo("asha.new@evalora.local");
         assertThat(user.getRole()).isEqualTo(Role.EMPLOYEE);
         assertThat(passwordEncoder.matches(ACTIVATION_PASSWORD, user.getPasswordHash())).isTrue();
+        assertThat(employeeRepository.findByUser_Id(user.getId()).orElseThrow().getEmployeeCode())
+                .isEqualTo(employee.employeeCode());
     }
 
     @Test
@@ -743,7 +776,7 @@ class HrEmployeeManagementIntegrationTest {
                 "firstName", "Asha",
                 "lastName", "Rao",
                 "email", "asha@evalora.local",
-                "employeeCode", "EMP-001",
+                "employeeCode", "EMP-001", "jobCategory", "SOFTWARE_DEVELOPER",
                 "role", "HR",
                 "status", "INACTIVE",
                 "passwordHash", "$2a$12$attacker",
@@ -1040,7 +1073,11 @@ class HrEmployeeManagementIntegrationTest {
     private CreateStaffRequest createRequest(String first, String last, String email, String code,
                                              Long managerId) {
         return new CreateStaffRequest(first, last, email, code, "Engineering", "Developer",
-                LocalDate.of(2026, 1, 5), managerId);
+                LocalDate.of(2026, 1, 5), managerId, JobCategory.SOFTWARE_DEVELOPER);
+    }
+
+    private static String generatedCode(String prefix, Long userId) {
+        return prefix + "-" + String.format("%04d", userId);
     }
 
     private MockHttpServletRequestBuilder authed(MockHttpServletRequestBuilder builder) {

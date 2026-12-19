@@ -13,5 +13,11 @@ function greetingName(user) {
  */
 export default function DashboardGreeting() {
   const { user } = useAuth()
-  return <p className="dashboard-greeting">Hi, {greetingName(user)}!</p>
+  const companyName = typeof user?.companyName === 'string' ? user.companyName.trim() : ''
+  return (
+    <>
+      <p className="dashboard-greeting">Hi, {greetingName(user)}!</p>
+      {companyName && <p className="dashboard-company-name">{companyName}</p>}
+    </>
+  )
 }

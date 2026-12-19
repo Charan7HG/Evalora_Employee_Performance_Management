@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.repository.query.Param;
 
 import java.util.List;
@@ -31,6 +32,19 @@ public interface EmployeeAssignmentRepository extends JpaRepository<EmployeeAssi
     List<EmployeeAssignment> findByManager_IdAndStatus(Long managerId, AssignmentStatus status);
 
     long countByCycle_IdAndStatus(Long cycleId, AssignmentStatus status);
+
+    @Modifying
+    @Query("""
+            update EmployeeAssignment a
+            set a.jobCategory = :jobCategory
+            where a.employee.id = :employeeId
+              and a.companyId = :companyId
+              and a.cycle.status = :draftStatus
+            """)
+    int updateDraftJobCategoryForEmployee(@Param("employeeId") Long employeeId,
+                                          @Param("companyId") Long companyId,
+                                          @Param("jobCategory") com.evalora.backend.entity.enums.JobCategory jobCategory,
+                                          @Param("draftStatus") CycleStatus draftStatus);
 
     @Query("""
             select count(a.id) from EmployeeAssignment a

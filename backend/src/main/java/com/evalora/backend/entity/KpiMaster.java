@@ -1,6 +1,7 @@
 package com.evalora.backend.entity;
 
 import com.evalora.backend.entity.enums.KpiType;
+import com.evalora.backend.entity.enums.JobCategory;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -40,6 +41,11 @@ public class KpiMaster extends CompanyRecord {
 
     @Column(name = "category", length = 80)
     private String category;
+
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(name = "job_category", nullable = false, length = 40)
+    private JobCategory jobCategory = JobCategory.OTHER;
 
     /** Who rates this KPI: the manager (75%) or HR only. Defaults to MANAGER. */
     @Enumerated(EnumType.STRING)

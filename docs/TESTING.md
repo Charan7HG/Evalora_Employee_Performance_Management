@@ -66,11 +66,26 @@ connect to the network, or use the configured PostgreSQL database. Flyway is
 disabled in tests because the PostgreSQL migrations contain features H2 does
 not support. Hibernate creates the test schema from the entity mappings.
 
-Phase 3I baseline verification passed with 501 tests, 0 failures, 0 errors and
-0 skipped. After Phase 3J, both `.\mvnw.cmd clean test` and
-`.\mvnw.cmd package` passed with 505 tests, 0 failures, 0 errors and 0 skipped.
-The backend was not verified against an actual PostgreSQL server; the
-database-backed test evidence is H2-only.
+Run the current checks from the repository root in PowerShell. Use a clean checkout or separate build
+directory to avoid replacing dependencies or compiled files used by a running preview.
+
+```powershell
+Set-Location backend
+.\mvnw.cmd clean test
+.\mvnw.cmd -DskipTests package
+Set-Location ../frontend
+npm ci
+npm run lint
+npm test
+npm run build
+Set-Location ..
+```
+
+Check the exit code of each command before continuing. Package with tests skipped only after the full
+test run succeeds on the same source. Test counts change over time. See `backend/target/surefire-reports`
+for the current Java results. For PostgreSQL verification, run the packaged JAR against an isolated empty
+database with `MIGRATIONS_LOCATION=classpath:db/migration` and confirm all twelve migrations succeed.
+Keep SMTP disabled or use the capture profile for isolated tests.
 
 Run a focused test class with:
 

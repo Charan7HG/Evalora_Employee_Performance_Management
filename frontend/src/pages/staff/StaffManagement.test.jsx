@@ -47,6 +47,7 @@ const employee = {
   id: 21,
   userId: 121,
   employeeCode: 'EMP-021',
+  jobCategory: 'SOFTWARE_DEVELOPER',
   fullName: 'Asha Rao',
   email: 'asha@example.test',
   role: 'EMPLOYEE',
@@ -399,8 +400,9 @@ describe('HR employee and manager management', () => {
 
     await user.type(await screen.findByLabelText('First name'), 'Asha')
     await user.type(screen.getByLabelText('Last name'), 'Rao')
+    await user.selectOptions(screen.getByLabelText(/Job category/), 'SOFTWARE_DEVELOPER')
     await user.type(screen.getByLabelText('Email'), 'invalid')
-    await user.type(screen.getByLabelText('Employee code'), 'EMP-022')
+    expect(screen.getByText('A unique code will be generated automatically when this account is created.')).toBeTruthy()
     await user.click(screen.getByRole('button', { name: 'Create employee' }))
 
     expect((await screen.findByRole('alert')).textContent).toContain('valid email address')
@@ -413,8 +415,9 @@ describe('HR employee and manager management', () => {
 
     await user.type(await screen.findByLabelText('First name'), 'Asha')
     await user.type(screen.getByLabelText('Last name'), 'Rao')
+    await user.selectOptions(screen.getByLabelText(/Job category/), 'SOFTWARE_DEVELOPER')
     await user.type(screen.getByLabelText('Email'), 'asha@example.test')
-    await user.type(screen.getByLabelText('Employee code'), 'EMP-022')
+    expect(screen.getByText('A unique code will be generated automatically when this account is created.')).toBeTruthy()
     const managerSelect = screen.getByLabelText(/Reporting manager/)
     expect(managerSelect.required).toBe(true)
     expect(managerSelect.value).toBe('')
@@ -497,8 +500,9 @@ describe('HR employee and manager management', () => {
 
     await user.type(await screen.findByLabelText('First name'), 'Asha')
     await user.type(screen.getByLabelText('Last name'), 'Rao')
+    await user.selectOptions(screen.getByLabelText(/Job category/), 'SOFTWARE_DEVELOPER')
     await user.type(screen.getByLabelText('Email'), 'asha@example.test')
-    await user.type(screen.getByLabelText('Employee code'), 'EMP-022')
+    expect(screen.getByText('A unique code will be generated automatically when this account is created.')).toBeTruthy()
     expect(screen.queryByLabelText(/Initial password/)).toBeNull()
     const managerSelect = screen.getByLabelText(/Reporting manager/)
     expect(within(managerSelect).getAllByRole('option')).toHaveLength(2)
@@ -511,11 +515,11 @@ describe('HR employee and manager management', () => {
       firstName: 'Asha',
       lastName: 'Rao',
       email: 'asha@example.test',
-      employeeCode: 'EMP-022',
       department: null,
       designation: null,
       joiningDate: null,
       managerId: 32,
+      jobCategory: 'SOFTWARE_DEVELOPER',
     })
     expect(employeeApi.assignEmployeeManager).not.toHaveBeenCalled()
   })
@@ -530,8 +534,8 @@ describe('HR employee and manager management', () => {
 
     await user.type(await screen.findByLabelText('First name'), 'Asha')
     await user.type(screen.getByLabelText('Last name'), 'Rao')
+    await user.selectOptions(screen.getByLabelText(/Job category/), 'SOFTWARE_DEVELOPER')
     await user.type(screen.getByLabelText('Email'), 'asha@example.test')
-    await user.type(screen.getByLabelText('Employee code'), 'EMP-022')
     await user.selectOptions(screen.getByLabelText(/Reporting manager/), '32')
     await user.click(screen.getByRole('button', { name: 'Create employee' }))
 
@@ -542,25 +546,25 @@ describe('HR employee and manager management', () => {
 
     resolveCreate(employee)
     expect(await screen.findByText('Asha Rao')).toBeTruthy()
+    expect(await screen.findByText('Employee created successfully. Employee code: EMP-021.')).toBeTruthy()
   })
 
   it('keeps the employee form intact after a failed create without follow-up assignment', async () => {
     const user = userEvent.setup()
     employeeApi.createEmployee.mockRejectedValue({
-      response: { status: 409, data: { message: 'An employee with this code already exists.' } },
+      response: { status: 409, data: { message: 'An account with this email already exists.' } },
     })
     renderApp('/hr/employees/new')
 
     await user.type(await screen.findByLabelText('First name'), 'Asha')
     await user.type(screen.getByLabelText('Last name'), 'Rao')
+    await user.selectOptions(screen.getByLabelText(/Job category/), 'SOFTWARE_DEVELOPER')
     await user.type(screen.getByLabelText('Email'), 'asha@example.test')
-    await user.type(screen.getByLabelText('Employee code'), 'EMP-021')
     await user.selectOptions(screen.getByLabelText(/Reporting manager/), '32')
     await user.click(screen.getByRole('button', { name: 'Create employee' }))
 
-    expect(await screen.findByText('An employee with this code already exists.')).toBeTruthy()
+    expect(await screen.findByText('An account with this email already exists.')).toBeTruthy()
     expect(screen.getByRole('heading', { name: 'Add Employee' })).toBeTruthy()
-    expect(screen.getByLabelText('Employee code').value).toBe('EMP-021')
     expect(screen.getByLabelText(/Reporting manager/).value).toBe('32')
     expect(employeeApi.createEmployee).toHaveBeenCalledOnce()
     expect(employeeApi.assignEmployeeManager).not.toHaveBeenCalled()
@@ -585,7 +589,6 @@ describe('HR employee and manager management', () => {
     await user.type(await screen.findByLabelText('First name'), 'Mona')
     await user.type(screen.getByLabelText('Last name'), 'Boss')
     await user.type(screen.getByLabelText('Email'), 'mona@example.test')
-    await user.type(screen.getByLabelText('Employee code'), 'MGR-031')
     await user.click(screen.getByRole('button', { name: 'Create manager' }))
 
     await waitFor(() => expect(managerApi.createManager).toHaveBeenCalledOnce())
@@ -593,7 +596,6 @@ describe('HR employee and manager management', () => {
       firstName: 'Mona',
       lastName: 'Boss',
       email: 'mona@example.test',
-      employeeCode: 'MGR-031',
       department: null,
       designation: null,
       joiningDate: null,
@@ -607,6 +609,7 @@ describe('HR employee and manager management', () => {
     expect((await screen.findByLabelText('First name')).value).toBe('Asha')
     expect(screen.getByLabelText('Last name').value).toBe('Rao')
     expect(screen.getByLabelText('Email').value).toBe('asha@example.test')
+    expect(screen.getByLabelText('Employee code').readOnly).toBe(true)
     await user.clear(screen.getByLabelText('Department'))
     await user.type(screen.getByLabelText('Department'), 'Product')
     await user.click(screen.getByLabelText('I verified the first and last name split.'))
@@ -617,8 +620,8 @@ describe('HR employee and manager management', () => {
       firstName: 'Asha',
       lastName: 'Rao',
       email: 'asha@example.test',
-      employeeCode: 'EMP-021',
       department: 'Product',
+      jobCategory: 'SOFTWARE_DEVELOPER',
       designation: 'Developer',
       joiningDate: '2026-01-05',
     })
@@ -700,6 +703,7 @@ describe('HR employee and manager management', () => {
 
     expect((await screen.findByLabelText('First name')).value).toBe('Mona')
     expect(screen.getByLabelText('Last name').value).toBe('Boss')
+    expect(screen.getByLabelText('Employee code').readOnly).toBe(true)
     expect(screen.queryByLabelText(/Reporting manager/)).toBeNull()
     expect(screen.queryByLabelText('Account status')).toBeNull()
     await user.clear(screen.getByLabelText('Designation'))
@@ -712,7 +716,6 @@ describe('HR employee and manager management', () => {
       firstName: 'Mona',
       lastName: 'Boss',
       email: 'mona@example.test',
-      employeeCode: 'MGR-031',
       department: 'Operations',
       designation: 'People Manager',
       joiningDate: null,

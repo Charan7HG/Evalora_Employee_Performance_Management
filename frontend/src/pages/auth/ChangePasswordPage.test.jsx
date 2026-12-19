@@ -68,6 +68,8 @@ describe('change-password page', () => {
       renderChangePassword(role)
 
       expect(await screen.findByRole('heading', { name: 'Change password' })).toBeTruthy()
+      expect(screen.getByText(/Enter your current password and choose a new password/i)).toBeTruthy()
+      expect(screen.queryByText(/passwords are never shown in logs/i)).toBeNull()
       expect(screen.getByLabelText('Current password')).toBeTruthy()
       expect(screen.getByLabelText('New password')).toBeTruthy()
       expect(screen.getByLabelText('Confirm new password')).toBeTruthy()

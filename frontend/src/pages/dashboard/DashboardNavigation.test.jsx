@@ -24,9 +24,9 @@ vi.mock('../../api/dashboardApi.js', () => ({
 }))
 
 const users = {
-  HR: { id: 1, email: 'hr@example.test', role: 'HR', fullName: 'Hana Reed' },
-  MANAGER: { id: 2, email: 'manager@example.test', role: 'MANAGER', fullName: 'Mona Boss' },
-  EMPLOYEE: { id: 3, email: 'employee@example.test', role: 'EMPLOYEE', fullName: 'Asha Rao' },
+  HR: { id: 1, email: 'hr@example.test', role: 'HR', fullName: 'Hana Reed', companyName: 'Northwind Labs' },
+  MANAGER: { id: 2, email: 'manager@example.test', role: 'MANAGER', fullName: 'Mona Boss', companyName: 'Northwind Labs' },
+  EMPLOYEE: { id: 3, email: 'employee@example.test', role: 'EMPLOYEE', fullName: 'Asha Rao', companyName: 'Northwind Labs' },
 }
 
 const hrData = {
@@ -152,8 +152,15 @@ describe('role dashboards', () => {
     renderApp(path, role)
 
     expect(await screen.findByText(`Hi, ${name}!`)).toBeTruthy()
+    expect(screen.getAllByText('Northwind Labs').length).toBeGreaterThanOrEqual(2)
   })
 
+  it('does not render a missing company name', async () => {
+    renderApp('/hr/dashboard', 'HR', { ...users.HR, companyName: '  ' })
+
+    expect(await screen.findByText('Organization-wide performance activity.')).toBeTruthy()
+    expect(screen.queryByText('Northwind Labs')).toBeNull()
+  })
   it('falls back to a neutral greeting when the profile name is blank', async () => {
     dashboardApi.getEmployeeDashboard.mockResolvedValue({
       currentCycle: null,

@@ -4,6 +4,7 @@ import com.evalora.backend.dto.CreateStaffRequest;
 import com.evalora.backend.entity.Employee;
 import com.evalora.backend.entity.User;
 import com.evalora.backend.entity.enums.Role;
+import com.evalora.backend.entity.enums.JobCategory;
 import com.evalora.backend.exception.HrApiException;
 import com.evalora.backend.repository.EmployeeRepository;
 import com.evalora.backend.repository.UserRepository;
@@ -73,8 +74,9 @@ class EmployeeCreationRollbackIntegrationTest {
                 .when(employeeRepository).saveAndFlush(any(Employee.class));
 
         CreateStaffRequest request = new CreateStaffRequest(
-                "Roll", "Back", EMAIL, "EMP-ROLLBACK",
-                "Engineering", "Developer", LocalDate.of(2026, 1, 5), null);
+                "Roll", "Back", EMAIL, null,
+                "Engineering", "Developer", LocalDate.of(2026, 1, 5), null,
+                JobCategory.SOFTWARE_DEVELOPER);
 
         assertThatThrownBy(() -> employeeManagementService.createEmployee(request, hrUser.getId()))
                 .isInstanceOf(HrApiException.class);

@@ -12,6 +12,7 @@ public record KpiResponse(
         String name,
         String description,
         String category,
+        String jobCategory,
         String kpiType,
         BigDecimal defaultWeightage,
         boolean active,

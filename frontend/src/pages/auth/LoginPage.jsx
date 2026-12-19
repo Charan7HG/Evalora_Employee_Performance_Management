@@ -220,8 +220,8 @@ export default function LoginPage() {
         </div>
         {lockedOut && (
           <p className="field-hint">
-            The block is enforced by the server and ends automatically after five
-            minutes from the last failed attempt.
+            Sign-in is temporarily unavailable after repeated unsuccessful attempts.
+            Try again when the countdown ends.
           </p>
         )}
       </section>

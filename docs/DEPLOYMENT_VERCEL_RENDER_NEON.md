@@ -7,7 +7,7 @@ production environment:
 |---|---|---|
 | Frontend (React/Vite) | Vercel | Static SPA, root directory `frontend` |
 | Backend (Spring Boot API) | Render Web Service (Docker) | Root directory repository root |
-| Database | Neon PostgreSQL (new project) | Flyway runs V1-V10 on first startup |
+| Database | Neon PostgreSQL (new project) | Flyway runs V1-V12 on first startup |
 | Transactional email | Brevo SMTP relay | JavaMailSender + STARTTLS on port 587 |
 
 All secrets stay in the Render/Vercel dashboards. Never commit `.env` files or
@@ -31,12 +31,13 @@ DB_PASSWORD=<password>
 - Use the **direct (non-pooled)** Neon endpoint (`ep-xxx.region.aws.neon.tech`, without `-pooler`) for `DB_URL` on Render when running Flyway migrations at startup. Flyway uses advisory locks and session-level statements that can fail or hang behind PgBouncer transaction pooling.
 - If you later separate migrations from runtime traffic and use a **pooled** endpoint (`ep-xxx-pooler.region.aws.neon.tech`) for application queries, keep `sslmode=require` on both URLs and run Flyway against the direct endpoint as a release step. Do not mix pooled and direct instructions in the same service without specifying which one owns Flyway.
 
-The first backend startup applies `database/migrations/V1` through `V10`. No
+The first backend startup applies `database/migrations/V1` through `V12`. No
 manual SQL is needed. V10 creates the `companies` table, adds `company_id`
 scopes to existing business tables, and adds the `ADMIN` role. Existing data is
 assigned to the single `Original workspace` company; review
 [`global-admin.md`](global-admin.md#migration-considerations) before running V10
 against a multi-company legacy database.
+V11 adds job categories to KPIs and cycle employee assignments. V12 stores job categories on employee profiles. Complete missing categories before adding existing employees to new cycles.
 
 ---
 

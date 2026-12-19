@@ -1,6 +1,7 @@
 package com.evalora.backend.dto;
 
 import com.evalora.backend.entity.enums.KpiType;
+import com.evalora.backend.entity.enums.JobCategory;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
@@ -33,11 +34,18 @@ public record UpdateKpiRequest(
         BigDecimal defaultWeightage,
 
         /** MANAGER or HR. Null keeps the stored classification unchanged. */
-        KpiType kpiType) {
+        KpiType kpiType,
+
+        JobCategory jobCategory) {
 
     /** Backwards-compatible shape: the stored classification is kept. */
     public UpdateKpiRequest(String name, String description, String category, BigDecimal defaultWeightage) {
-        this(name, description, category, defaultWeightage, null);
+        this(name, description, category, defaultWeightage, null, null);
+    }
+
+    public UpdateKpiRequest(String name, String description, String category,
+                            BigDecimal defaultWeightage, KpiType kpiType) {
+        this(name, description, category, defaultWeightage, kpiType, null);
     }
 
     /** Trims before Bean Validation, for consistency with creation. */

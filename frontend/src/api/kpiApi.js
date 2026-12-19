@@ -13,6 +13,10 @@ export function createKpi(payload) {
   return apiClient.post('/hr/kpis', payload).then(({ data }) => data)
 }
 
+export function createKpis(kpis) {
+  return apiClient.post('/hr/kpis/batch', { kpis }).then(({ data }) => data)
+}
+
 export function updateKpi(kpiId, payload) {
   return apiClient.put(`/hr/kpis/${kpiId}`, payload).then(({ data }) => data)
 }

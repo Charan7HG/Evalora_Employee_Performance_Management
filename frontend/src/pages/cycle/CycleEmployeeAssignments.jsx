@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react'
+import { Link } from 'react-router-dom'
 import {
   configureCycleEmployees,
   getCycleById,
@@ -9,6 +10,7 @@ import { listEmployees } from '../../api/employeeApi.js'
 import { listManagers } from '../../api/managerApi.js'
 import ManagementRequestState from '../../components/ManagementRequestState.jsx'
 import { useApiResource } from '../../hooks/useApiResource.js'
+import { getJobCategoryLabel } from '../../data/kpiCategories.js'
 
 function AssignmentList({ assignedEmployees }) {
   if (assignedEmployees.length === 0) {
@@ -22,15 +24,19 @@ function AssignmentList({ assignedEmployees }) {
           <tr>
             <th scope="col">Employee</th>
             <th scope="col">Employee code</th>
+            <th scope="col">Job category</th>
             <th scope="col">Reviewing manager</th>
             <th scope="col">Assignment status</th>
           </tr>
         </thead>
         <tbody>
           {assignedEmployees.map((employee) => (
-            <tr key={employee.id}>
+            <tr key={employee.employeeId}>
               <td data-label="Employee">{employee.employeeName}</td>
               <td data-label="Employee code">{employee.employeeCode}</td>
+              <td data-label="Job category">
+                {employee.jobCategory ? getJobCategoryLabel(employee.jobCategory) : 'Not set'}
+              </td>
               <td data-label="Reviewing manager">{employee.managerName || 'Not provided'}</td>
               <td data-label="Assignment status">{employee.status.replaceAll('_', ' ')}</td>
             </tr>
@@ -175,6 +181,7 @@ function CycleEmployeeEditor({
         employeeCode: employee.employeeCode,
         fullName: employee.employeeName,
         department: '',
+        jobCategory: employee.jobCategory,
         available: false,
       })),
     ...eligibleList.map((employee) => ({ ...employee, available: true })),
@@ -194,12 +201,16 @@ function CycleEmployeeEditor({
       const next = { ...current }
       const key = String(employee.id)
       if (checked) {
+        const existingAssignment = assignedById.get(key)
         const currentManagerId = employee.managerId == null
           ? ''
           : String(employee.managerId)
+        const preferredManagerId = existingAssignment?.managerId == null
+          ? currentManagerId
+          : String(existingAssignment.managerId)
         next[key] = {
           employeeId: employee.id,
-          managerId: activeManagerById.has(currentManagerId) ? currentManagerId : '',
+          managerId: activeManagerById.has(preferredManagerId) ? preferredManagerId : '',
         }
       } else {
         delete next[key]
@@ -228,6 +239,12 @@ function CycleEmployeeEditor({
 
     if (new Set(selectedIds).size !== selectedIds.length) {
       setErrorMessage('An employee cannot be assigned more than once.')
+      return
+    }
+
+    const employeeWithoutCategory = selectedIds.find((id) => !eligibleById.get(id)?.jobCategory)
+    if (employeeWithoutCategory) {
+      setErrorMessage('Set a job category on each employee profile before adding them to this cycle.')
       return
     }
 
@@ -293,15 +310,14 @@ function CycleEmployeeEditor({
     <form className="cycle-kpi-editor" onSubmit={saveAssignments} noValidate>
       <div className="cycle-kpi-editor-heading">
         <h3>Manage cycle employees</h3>
-        <p>
-          Saving replaces the full employee roster. Keep every employee you want
-          to retain selected.
+        <p className="cycle-user-instructions">
+          Select everyone who should take part in this performance cycle.
         </p>
-        <p>
-          Existing reviewing managers are preserved. New employees default to
-          their active current manager when available; you can choose a
-          different active manager for this cycle without changing reporting
-          history.
+        <p className="cycle-user-instructions">
+          Current reviewing managers stay assigned unless you choose another.
+          New employees get their current active manager automatically. You can
+          change the manager for this cycle without changing their regular
+          reporting manager.
         </p>
       </div>
 
@@ -363,6 +379,15 @@ function CycleEmployeeEditor({
                           </small>
                         )}
                       </span>
+                      <small className="cycle-employee-job-category">
+                        {employee.jobCategory
+                          ? `Job category: ${getJobCategoryLabel(employee.jobCategory)}`
+                          : (
+                              <>
+                                Job category not set. <Link to={`/hr/employees/${employee.id}/edit`}>Set it on the employee profile</Link>.
+                              </>
+                            )}
+                      </small>
                       {selected && (
                         <label className="cycle-employee-manager">
                           Reviewing manager

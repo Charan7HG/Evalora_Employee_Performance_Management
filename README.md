@@ -23,16 +23,16 @@ PostgreSQL stores all data, and Flyway owns the schema so application code never
 ### Main capabilities
 
 - Stateless JWT authentication with database-backed role and account-status checks.
-- HR staff management: create, update, deactivate, and reactivate employees and managers, with append-only reporting-line history. **New accounts are created pending activation; HR receives an activation email.**
+- HR staff management: create, update, deactivate, and reactivate employees and managers, with append-only reporting-line history. **New accounts are created pending activation; each new employee or manager receives their own activation email.**
 - **HR self-service registration**: public `/hr/register` page collects full name, work email, organization, and password; the backend sends an expiring single-use email verification link. Registration and email verification never grant HR privileges: the global ADMIN must explicitly approve or reject the verified request from **HR access requests** (`/admin/dashboard`). Approval creates the company workspace (or joins an existing one by normalized name) with an enabled HR account and employee profile; the applicant receives an approval or rejection email. Duplicate emails are rejected. The production/dev HR bootstrap remains available as a recovery path when no HR account exists.
 - **Employee/manager email onboarding**: HR submits details → account created with `enabled=false` → activation email sent → user sets own password via single-use link → account becomes enabled.
-- KPI catalogue with KPI types and assignment to performance cycles.
+- KPI catalogues are grouped by job category. Draft cycles use employee profiles to match KPIs. For each category, manager weights must total 75% and HR weights 25%. Only drafts can be deleted.
 - Performance cycle lifecycle: draft, publish, in progress, completed, and results published.
 - Employee self-assessment, manager assessment, HR assessment, and final scoring.
 - Role-specific dashboards with workflow counters and current-cycle information.
 - Published results with frozen KPI snapshots and persisted scores.
 - Swagger / OpenAPI documentation for the REST API.
-- Versioned PostgreSQL schema migrations (Flyway `V1`-`V10`, including V10 multi-company boundaries and the global ADMIN role).
+- Versioned PostgreSQL schema migrations (Flyway `V1`-`V12`, including multi-company boundaries and employee job categories).
 - Explicit Spring profile enforcement (`EnvironmentProfileValidator` refuses startup without `dev`, `prod`, `test`, `e2e-capture`, or `e2e-bootstrap`, and rejects conflicting combinations such as `dev,prod`).
 - Persistent rate limiting (`rate_limit_buckets`), durable email outbox tracking (`email_outbox_messages`) for HR verification and approval/rejection email with honest `ACCEPTED` provider-handoff status, scheduled retries, and admin-only inspection/retry endpoints (`/api/admin/email-outbox`).
 - Configurable CORS allow-list, environment-driven configuration, and separate local/production Spring profiles.
@@ -114,7 +114,7 @@ PMS/
 │   ├── .env.example
 │   └── src/                      Pages, components, API clients, tests
 ├── database/
-│   └── migrations/               Flyway V1–V10 SQL (canonical schema)
+│   └── migrations/               Flyway V1–V12 SQL (canonical schema)
 ├── docs/                         Setup, API, security, database, scoring, admin and email docs
 ├── .env.example                  Local environment template (placeholders only)
 ├── .gitignore

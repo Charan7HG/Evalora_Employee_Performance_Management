@@ -127,6 +127,27 @@ class HrRegistrationIntegrationTest {
         adminToken = jwtService.generateToken(adminUser);
     }
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.evalora.backend.service.EmailOutboxService dispatcher;
+
+    @Test
+    void concurrentDispatchCannotSendTheSameVerificationTwice() throws Exception {
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        org.mockito.Mockito.doAnswer(invocation -> {
+            if (calls.incrementAndGet() == 1) {
+                Long id = outboxRepository.findAll().getFirst().getId();
+                dispatcher.dispatchOne(id);
+            }
+            return null;
+        }).when(emailService).sendHrEmailVerificationEmail(anyString(), any(), anyString(), any());
+
+        mockMvc.perform(registerRequest(APPLICANT_EMAIL)).andExpect(status().isCreated());
+        assertThat(calls.get()).isOne();
+        EmailOutboxMessage message = outboxRepository.findAll().getFirst();
+        assertThat(message.getStatus()).isEqualTo(EmailOutboxStatus.ACCEPTED);
+        assertThat(message.getAttemptCount()).isOne();
+    }
+
     @Test
     void registerStoresHashedPasswordAndTokenWithoutCreatingAnAccount() throws Exception {
         mockMvc.perform(registerRequest(APPLICANT_EMAIL))

@@ -291,7 +291,7 @@ describe('role-based dashboard routes', () => {
     renderApp('/hr/dashboard')
 
     expect(await screen.findByRole('status')).toBeTruthy()
-    expect(await screen.findByText(/whether the backend is running/)).toBeTruthy()
+    expect(await screen.findByText('Unable to reach Evalora. Check your connection and try again.')).toBeTruthy()
     await user.click(screen.getByRole('button', { name: 'Retry' }))
 
     expect(await screen.findByText('18')).toBeTruthy()

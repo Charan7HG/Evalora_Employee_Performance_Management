@@ -11,14 +11,14 @@
   /* Core palette */
   --color-bg: #f4f6fb;
   --color-surface: #ffffff;
-  --color-surface-muted: #f8fafc;
-  --color-surface-subtle: #f1f5f9;
-  --color-border: #e2e8f0;
-  --color-border-strong: #cbd5e1;
+  --color-surface-muted: #f0f4f8;
+  --color-surface-subtle: #e8eef4;
+  --color-border: #aebfce;
+  --color-border-strong: #879db2;
   --color-text: #0f172a;
   --color-text-secondary: #475569;
-  --color-text-muted: #64748b;
-  --color-text-faint: #94a3b8;
+  --color-text-muted: #3f5369;
+  --color-text-faint: #52677d;
 
   /* Brand / indigo */
   --color-primary: #4f46e5;
@@ -68,6 +68,8 @@
   /* Layout */
   --sidebar-width: 264px;
   --content-max: 1320px;
+  --space-cycle-section: 18px;
+  --space-form-group: 16px;
 }
 
 *,

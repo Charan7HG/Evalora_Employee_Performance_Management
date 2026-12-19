@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import apiClient from './axiosInstance.js'
 import {
   createKpi,
+  createKpis,
   deactivateKpi,
   getKpiById,
   getKpis,
@@ -73,6 +74,16 @@ describe('KPI API', () => {
     expect(getRequest().method).toBe(method)
     expect(getRequest().url).toBe(url)
     expect(JSON.parse(getRequest().data)).toEqual(payload)
+  })
+
+  it('creates a KPI selection in one request', async () => {
+    const getRequest = captureRequest([])
+    const kpis = [{ name: 'Code Quality', jobCategory: 'SOFTWARE_DEVELOPER' }]
+    await createKpis(kpis)
+
+    expect(getRequest().method).toBe('post')
+    expect(getRequest().url).toBe('/hr/kpis/batch')
+    expect(JSON.parse(getRequest().data)).toEqual({ kpis })
   })
 
   it.each([

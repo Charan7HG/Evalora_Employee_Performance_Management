@@ -1,5 +1,8 @@
 package com.evalora.backend.service;
 
+import com.evalora.backend.entity.enums.KpiType;
+import java.util.List;
+import java.math.BigDecimal;
 import com.evalora.backend.dto.CreateKpiRequest;
 import com.evalora.backend.entity.KpiMaster;
 import com.evalora.backend.entity.User;
@@ -66,6 +69,11 @@ class KpiConcurrencyIntegrationTest {
 
     private User hrUser;
 
+    private List<CreateKpiRequest> weightedPair(String name) {
+        return List.of(new CreateKpiRequest(name, null, null, new BigDecimal("75"), KpiType.MANAGER),
+                new CreateKpiRequest("HR teamwork", null, null, new BigDecimal("25"), KpiType.HR));
+    }
+
     @BeforeEach
     void setUp() {
         kpiRepository.deleteAll();
@@ -85,8 +93,7 @@ class KpiConcurrencyIntegrationTest {
         doThrow(new DataIntegrityViolationException("simulated duplicate key"))
                 .when(kpiRepository).saveAndFlush(any());
 
-        assertThatThrownBy(() -> kpiManagementService.create(
-                new CreateKpiRequest("Delivery Quality", null, null, null), hrUser.getId()))
+        assertThatThrownBy(() -> kpiManagementService.createAll(weightedPair("Delivery Quality"), hrUser.getId()))
                 .isInstanceOf(HrApiException.class)
                 .hasMessage("A KPI with this name already exists.")
                 .extracting(failure -> ((HrApiException) failure).getType())
@@ -111,8 +118,7 @@ class KpiConcurrencyIntegrationTest {
 
             Thread racer = new Thread(() -> {
                 try {
-                    kpiManagementService.create(
-                            new CreateKpiRequest("Concurrent KPI", null, null, null), hrUser.getId());
+                    kpiManagementService.createAll(weightedPair("Concurrent KPI"), hrUser.getId());
                 } catch (Throwable failure) {
                     duplicateFailure.set(failure);
                 }

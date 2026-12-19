@@ -51,3 +51,12 @@ coverage/
 *.jks
 *.keystore
 *.ppk
+
+# Local database snapshots, JVM crash dumps and email capture output
+*.dump
+*.sql.gz
+*.pgdump
+*.hprof
+/replay_pid*.log
+**/email-capture/
+**/e2e-capture/

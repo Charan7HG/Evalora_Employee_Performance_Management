@@ -11,5 +11,6 @@ public record CycleEmployeeResponse(
         String employeeName,
         Long managerId,
         String managerName,
+        String jobCategory,
         String status) {
 }

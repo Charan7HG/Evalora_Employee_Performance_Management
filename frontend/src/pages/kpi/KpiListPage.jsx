@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import {
   deactivateKpi,
   getKpis,
@@ -12,6 +12,7 @@ import Pagination from '../../components/Pagination.jsx'
 import { useApiResource } from '../../hooks/useApiResource.js'
 import { useConfirmation } from '../../hooks/useConfirmation.jsx'
 import usePagination from '../../hooks/usePagination.js'
+import { getJobCategoryLabel } from '../../data/kpiCategories.js'
 
 const ACTIVE_FILTERS = {
   all: undefined,
@@ -24,6 +25,7 @@ function formatWeightage(weightage) {
 }
 
 export default function KpiListPage() {
+  const location = useLocation()
   const [filter, setFilter] = useState('all')
   const [search, setSearch] = useState('')
   const [attempt, setAttempt] = useState(0)
@@ -37,7 +39,7 @@ export default function KpiListPage() {
   const kpis = Array.isArray(data) ? data : []
   const searchTerm = search.trim().toLocaleLowerCase()
   const visibleKpis = kpis.filter((kpi) => (
-    [kpi.name, kpi.category]
+    [kpi.name, kpi.category, getJobCategoryLabel(kpi.jobCategory)]
       .filter(Boolean)
       .some((value) => value.toLocaleLowerCase().includes(searchTerm))
   ))
@@ -123,6 +125,11 @@ export default function KpiListPage() {
         </label>
       </div>
 
+      {location.state?.successMessage && (
+        <p className="management-message management-success" role="status">
+          {location.state.successMessage}
+        </p>
+      )}
       {statusMessage && <p className="management-message management-success" role="status">{statusMessage}</p>}
       {statusError && <p className="management-message management-error" role="alert">{statusError}</p>}
       <ManagementRequestState
@@ -148,7 +155,8 @@ export default function KpiListPage() {
                   <thead>
                     <tr>
                       <th scope="col">Name</th>
-                      <th scope="col">Category</th>
+                      <th scope="col">Job category</th>
+                      <th scope="col">KPI group</th>
                       <th scope="col">Assessment</th>
                       <th scope="col">Description</th>
                       <th scope="col">Default weightage</th>
@@ -160,6 +168,7 @@ export default function KpiListPage() {
                     {visibleItems.map((kpi) => (
                     <tr key={kpi.id}>
                       <td data-label="Name">{kpi.name}</td>
+                      <td data-label="Job category">{getJobCategoryLabel(kpi.jobCategory)}</td>
                       <td data-label="Category">{kpi.category || '—'}</td>
                       <td data-label="Assessment">{kpi.kpiType === 'HR' ? 'HR assessed' : 'Manager assessed'}</td>
                       <td data-label="Description" className="kpi-description-cell">{kpi.description || '—'}</td>

@@ -38,8 +38,8 @@ are enforced by the database rather than by Java code.
 | 7 | `employee_assignments` | one employee in one cycle | Reviewing manager, workflow status |
 | 8 | `employee_kpis` | one KPI of one assignment | Frozen KPI copy + weight |
 | 9 | `self_assessments` | one self rating | Employee's own rating and comment |
-| 10 | `manager_assessments` | one manager rating | 75 % of the final score |
-| 11 | `hr_assessments` | one HR rating | 25 % of the final score |
+| 10 | `manager_assessments` | one manager rating | every KPI |
+| 11 | `hr_assessments` | one HR rating | HR-assessed KPIs |
 | 12 | `performance_results` | one official result | Overall score, grade, publication |
 | 13 | `performance_result_items` | one KPI inside a result | Permanent per-KPI breakdown |
 | 14 | `employee_manager_assignments` | one reporting-line period | Append-only reporting history (V2) |
@@ -95,6 +95,7 @@ Staff profile for **all** roles. Only profiles whose user has role `EMPLOYEE` ar
 | `full_name` | `VARCHAR(150)` | no | Display name |
 | `department` | `VARCHAR(100)` | yes | Free text in v1 |
 | `designation` | `VARCHAR(100)` | yes | Free text in v1 |
+| `job_category` | `VARCHAR(40)` | yes | V12 employee work category; legacy profiles remain unset until HR classifies them |
 | `manager_id` | `BIGINT` | yes | FK → `employees.id` (self reference) |
 | `joining_date` | `DATE` | yes | |
 | `status` | `VARCHAR(20)` | no | `ACTIVE` / `INACTIVE` — the soft delete |
@@ -175,7 +176,8 @@ user's previous unused tokens as used, and a successful reset does the same for 
 | `id` | `BIGINT` identity | no | PK |
 | `name` | `VARCHAR(150)` | no | Unique, case-insensitive |
 | `description` | `TEXT` | yes | |
-| `category` | `VARCHAR(80)` | yes | Delivery, Quality, Collaboration, … |
+| `category` | `VARCHAR(80)` | yes | Optional KPI group label |
+| `job_category` | `VARCHAR(40)` | no | V11 KPI job category; defaults to `OTHER` |
 | `default_weightage` | `NUMERIC(5,2)` | yes | Suggestion only; `0 < w <= 100` |
 | `kpi_type` | `VARCHAR(20)` | no | `MANAGER` (default, V4) or `HR` — who assesses it |
 | `active` | `BOOLEAN` | no | Default `TRUE`; `false` = soft deleted |
@@ -191,8 +193,10 @@ user's previous unused tokens as used, and a successful reset does the same for 
 **No DELETE endpoint.** Deactivating (`active = false`) keeps every historical reference valid, and HR can
 reactivate later. `ON DELETE SET NULL` on `created_by` means removing a user never destroys KPI history.
 
-**HR API (Phase 3C).** `/api/hr/kpis` reuses this table with no schema change. `POST` trims the name and always creates
-an active row; `PUT` updates only name/description/category/default weightage; `PATCH .../deactivate` and
+**HR API.** `/api/hr/kpis` manages the reusable catalogue. Batch creation validates positive default weights totaling
+75% for manager-assessed KPIs and 25% for HR-assessed KPIs in each job category, including existing active KPI
+weights, and creates all selected KPIs in one transaction. `POST` trims the name and always creates
+an active row; `PUT` updates name/description/category/job category/default weightage; `PATCH .../deactivate` and
 `.../reactivate` only flip `active`. Names are unique ignoring case: the service pre-checks with a case-insensitive
 query, and `ux_kpi_master_name_lower` is the final guard, with a uniqueness violation translated to HTTP 409. Editing
 or deactivating a master KPI never writes `cycle_kpis`, `employee_kpis`, assessments or result rows — those are frozen
@@ -253,8 +257,8 @@ only `DRAFT` cycles can be updated, configured or published. The existing `ck_cy
 in `employee_kpis`. Duplicating the text in `cycle_kpis` would create a second source of truth for no benefit.
 
 **HR API (Phase 3D).** `POST /api/hr/cycles/{id}/kpis` is a full replacement of the DRAFT selection. Only active
-`kpi_master` rows may be selected, each at most once. `weightage` is either `NULL` for every row (average mode) or set
-for every row, `0 < w <= 100`, at most 2 decimals, totalling exactly `100.00`. The service validates the whole request
+`kpi_master` rows may be selected, each at most once. New selections require positive weights with at most two decimal places.
+For each job category, manager KPIs total 75% and HR KPIs total 25%. Null weights support historical records. The service validates the whole request
 before deleting/inserting, and `ck_cycle_kpi_weight` remains the database guard. The cycle weight is independent of
 `kpi_master.default_weightage`, which is never changed by cycle configuration.
 
@@ -270,6 +274,7 @@ The workflow header: one employee, one cycle, one reviewing manager.
 | `cycle_id` | `BIGINT` | no | FK → `performance_cycles.id` |
 | `employee_id` | `BIGINT` | no | FK → `employees.id` (appraised employee) |
 | `manager_id` | `BIGINT` | no | FK → `employees.id` (reviewer, snapshot) |
+| `job_category` | `VARCHAR(40)` | no | V11 cycle snapshot of the employee category; new assignments require a profile category |
 | `status` | `VARCHAR(40)` | no | See workflow statuses below |
 | `self_submitted_at` | `TIMESTAMPTZ` | yes | |
 | `manager_submitted_at` | `TIMESTAMPTZ` | yes | |
@@ -335,19 +340,27 @@ The frozen KPI assignment, created once when the cycle is published.
 The `kpi_id` column is kept so you can trace where the snapshot came from, but **nothing is displayed from
 `kpi_master`** — all three assessment stages and every report read the copied columns.
 
-**Phase 3D publication.** `POST /api/hr/cycles/{id}/publish` copies every configured `cycle_kpis` row into one
-`employee_kpis` row per assignment in a single transaction: `kpi_name`, `kpi_description`, `kpi_category` and
+**Cycle publication.** `POST /api/hr/cycles/{id}/publish` copies only the configured `cycle_kpis` rows whose job
+category matches the employee assignment into `employee_kpis` in a single transaction: `kpi_name`, `kpi_description`, `kpi_category` and
 `weightage` come from the master/cycle at that moment, and `kpi_id` is kept only for traceability. If any snapshot
 write fails, the whole publication rolls back. Later edits to `kpi_master` never change these rows, and a published
 cycle cannot be reconfigured.
 
-**Phase 3D and 3E needed no migration.** They fit entirely in the V1 tables (`performance_cycles`, `cycle_kpis`,
-`employee_assignments`, `employee_kpis`, `self_assessments`) plus the V2 reporting history. V1, V2 and V3 are
-unchanged by any later phase.
+**Phase 3D and 3E originally needed no migration.** They fit in the V1 tables (`performance_cycles`, `cycle_kpis`,
+`employee_assignments`, `employee_kpis`, `self_assessments`) plus the V2 reporting history. Existing applied
+migrations remain unchanged.
 
 **V4 adds `kpi_type`.** Phase 5C classifies each KPI as `MANAGER`-assessed or `HR`-assessed. The classification is
 copied into the `employee_kpis` snapshot at publication, so a later change to the master never reinterprets an
 already-published cycle. Existing rows default to `MANAGER`, which is exactly the behaviour they had before V4.
+
+**V11 and V12 add job categories.** V11 adds `kpi_master.job_category` and the cycle snapshot
+`employee_assignments.job_category`; existing rows default to `OTHER`. V12 adds the nullable
+`employees.job_category` profile field so HR assigns each employee's work category instead of choosing one per
+cycle. Existing employee profiles remain unset until HR updates them. New employee accounts require a category.
+Draft assignments follow later profile-category changes; published assignment snapshots remain unchanged. For each
+configured employee category, manager KPI weights must total 75% and HR KPI weights 25%, and publication requires
+both assessment types.
 
 ---
 
@@ -385,7 +398,7 @@ and the validate-then-write transaction are what make "one row per KPI" hold und
 | `comment` | `TEXT` | yes | |
 | `created_at` / `updated_at` | `TIMESTAMPTZ` | no | |
 
-Contributes **75 %**. `ck_manager_rating` allows `NULL` for drafts and 1–5 otherwise; submission requires a value
+Managers rate every KPI. `ck_manager_rating` allows `NULL` for drafts and 1–5 otherwise; submission requires a value
 (checked by the service before the status changes).
 
 Phase 3F writes this table through an upsert keyed on `employee_kpi_id`: a draft inserts a row or updates the
@@ -410,7 +423,7 @@ Identical shape, but the rater is a user:
 | `comment` | `TEXT` | yes | |
 | `created_at` / `updated_at` | `TIMESTAMPTZ` | no | |
 
-Contributes **25 %**.
+HR rates the HR-assessed group.
 
 ### Phase 3G/3H usage - no schema change
 
@@ -427,8 +440,7 @@ are untouched.
 - Submission writes `employee_assignments.hr_finalized_at` and moves status to `COMPLETED` in the same transaction
   as result generation, satisfying the existing `ck_assignment_timestamps` rule that `COMPLETED` requires
   `hr_finalized_at` and forbids `results_published_at`.
-- The submitted HR ratings are the 25 % scoring input. The manager rating supplies 75 % and the employee self-rating
-  supplies 0 %. The HR rows themselves are never recalculated or modified after submission.
+- The manager group contributes 75% and the dual-rated HR group contributes 25%. The HR rows themselves are never recalculated or modified after submission.
 
 ---
 
@@ -502,7 +514,7 @@ Phase 3H writes this table exactly as migrated; no column was added or changed.
 | `manager_comment` | `TEXT` | yes | |
 | `hr_rating` | `SMALLINT` | no | Frozen copy |
 | `hr_comment` | `TEXT` | yes | |
-| `final_score` | `NUMERIC(4,2)` | no | `manager × 0.75 + hr × 0.25`; for an `HR` KPI just `hr` |
+| `final_score` | `NUMERIC(4,2)` | no | Manager rating or mean of both ratings for HR KPIs |
 | `created_at` / `updated_at` | `TIMESTAMPTZ` | no | |
 
 `uq_result_item (result_id, employee_kpi_id)`. `ck_result_item_stage_rating` requires at least one of
@@ -528,10 +540,9 @@ header and the assignment status change.
   every item carries its frozen weight; in average mode `weightage` is `NULL`.
 - `manager_rating`, `hr_rating`, their comments, and `self_rating` / `self_comment` are copied from the assessment
   rows. Self fields are context only: `final_score` is calculated from manager and HR ratings alone.
-- `final_score` is `(manager_rating * 0.75) + (hr_rating * 0.25)` for a `MANAGER`-assessed KPI. With integer ratings
-  the value is always exact at two decimals (for example 4.25 or 5.00), so no premature rounding is needed.
-- An `HR`-assessed KPI has no manager rating at all, so `manager_rating` stays `NULL` and `final_score` equals the HR
-  rating. The 75/25 split is never applied to a rating that does not exist, and no score is invented.
+- Manager KPIs use the manager rating. HR KPIs use the mean of both reviewers' ratings.
+  See [scoring logic](SCORING_LOGIC.md) for group weights, historical reviews and rounding.
+
 - `uq_result_item (result_id, employee_kpi_id)` prevents a duplicate breakdown row. Items are written once; a later
   HR submission is rejected before any new row is created.
 - The current schema has no description or category columns on this table. Those frozen fields remain available on

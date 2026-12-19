@@ -13,8 +13,7 @@ export default function EmployeeResultListPage() {
       <p className="dashboard-eyebrow">Employee workspace</p>
       <h1 id="employee-result-list-title">Your published results</h1>
       <p className="dashboard-intro">
-        Published performance results for your own assignments. The backend returns
-        only results that are published and visible to you.
+        Only performance results published for you are shown here.
       </p>
       <ManagementRequestState error={error} isLoading={isLoading} onRetry={retry} />
       {data && !error && (

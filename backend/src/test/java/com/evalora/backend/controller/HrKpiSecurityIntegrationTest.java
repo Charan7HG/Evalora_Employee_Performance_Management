@@ -100,8 +100,18 @@ class HrKpiSecurityIntegrationTest {
         mockMvc.perform(authed(post("/api/hr/kpis"), hrToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(VALID_BODY))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(authed(post("/api/hr/kpis/batch"), hrToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"kpis":[
+                                    {"name":"Security KPI","defaultWeightage":75,"kpiType":"MANAGER"},
+                                    {"name":"Teamwork","defaultWeightage":25,"kpiType":"HR"}
+                                ]}
+                                """))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.name").value("Security KPI"));
+                .andExpect(jsonPath("$[0].name").value("Security KPI"));
 
         mockMvc.perform(authed(get("/api/hr/kpis/999999"), hrToken))
                 .andExpect(status().isNotFound());

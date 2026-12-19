@@ -126,7 +126,7 @@ describe('HR access requests page', () => {
     renderPage()
 
     expect((await screen.findByRole('alert')).textContent).toContain(
-      'Unable to reach Evalora. Check your connection and whether the backend is running.',
+      'Unable to reach Evalora. Check your connection and try again.',
     )
     await user.click(screen.getByRole('button', { name: 'Retry' }))
     expect(await screen.findByText('No HR access requests have been submitted yet.')).toBeTruthy()

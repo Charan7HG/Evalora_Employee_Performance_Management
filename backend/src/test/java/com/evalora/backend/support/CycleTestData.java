@@ -1,5 +1,8 @@
 package com.evalora.backend.support;
 
+import com.evalora.backend.repository.EmployeeKpiRepository;
+import com.evalora.backend.entity.enums.KpiType;
+import com.evalora.backend.entity.enums.JobCategory;
 import com.evalora.backend.dto.CycleRequest;
 import com.evalora.backend.entity.Employee;
 import com.evalora.backend.entity.KpiMaster;
@@ -34,6 +37,7 @@ public final class CycleTestData {
         Employee employee = new Employee();
         employee.setUser(user);
         employee.setEmployeeCode(employeeCode);
+        employee.setJobCategory(JobCategory.OTHER);
         employee.setFullName(fullName);
         employee.setDepartment("Engineering");
         employee.setDesignation("Engineer");
@@ -70,5 +74,19 @@ public final class CycleTestData {
         kpi.setCategory(category);
         kpi.setActive(true);
         return kpi;
+    }
+
+    /** Reproduce historical reviews with two HR-rated snapshots for dual-rating tests.
+     * Each test seeds a single published cycle before calling this helper.
+     */
+    public static void seedLegacyHrSnapshots(EmployeeKpiRepository repository) {
+        var snapshots = repository.findAll();
+        snapshots.forEach(row -> {
+            // Before category quotas, these dual-rated snapshots used 60/40.
+            boolean delivery = row.getKpiType() == KpiType.MANAGER;
+            row.setWeightage(new java.math.BigDecimal(delivery ? "60.00" : "40.00"));
+            row.setKpiType(KpiType.HR);
+        });
+        repository.saveAllAndFlush(snapshots);
     }
 }

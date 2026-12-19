@@ -1,5 +1,6 @@
 package com.evalora.backend.service;
 
+import com.evalora.backend.entity.enums.KpiType;
 import com.evalora.backend.dto.CycleEmployeeSelectionRequest;
 import com.evalora.backend.dto.CycleKpiSelectionRequest;
 import com.evalora.backend.dto.ConfigureCycleEmployeesRequest;
@@ -104,9 +105,11 @@ class CyclePublishingConcurrencyIntegrationTest {
                 CycleTestData.kpi("Quality", "Work meets the quality bar.", "Quality"));
 
         cycleId = cycleService.create(CycleTestData.request("Annual 2026"), hrUser.getId()).id();
+        quality.setKpiType(KpiType.HR);
+        kpiRepository.saveAndFlush(quality);
         cycleService.configureKpis(cycleId, new ConfigureCycleKpisRequest(List.of(
-                new CycleKpiSelectionRequest(delivery.getId(), new BigDecimal("60.00")),
-                new CycleKpiSelectionRequest(quality.getId(), new BigDecimal("40.00")))));
+                new CycleKpiSelectionRequest(delivery.getId(), new BigDecimal("75.00")),
+                new CycleKpiSelectionRequest(quality.getId(), new BigDecimal("25.00")))));
         cycleService.configureEmployees(cycleId, new ConfigureCycleEmployeesRequest(List.of(
                 new CycleEmployeeSelectionRequest(employee.getId(), manager.getId()),
                 new CycleEmployeeSelectionRequest(secondEmployee.getId(), manager.getId()))));

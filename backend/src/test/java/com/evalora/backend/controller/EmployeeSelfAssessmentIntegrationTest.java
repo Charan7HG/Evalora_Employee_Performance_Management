@@ -1,5 +1,6 @@
 package com.evalora.backend.controller;
 
+import com.evalora.backend.entity.enums.KpiType;
 import com.evalora.backend.dto.ConfigureCycleEmployeesRequest;
 import com.evalora.backend.dto.ConfigureCycleKpisRequest;
 import com.evalora.backend.dto.CycleEmployeeResponse;
@@ -14,7 +15,6 @@ import com.evalora.backend.entity.EmployeeAssignment;
 import com.evalora.backend.entity.EmployeeKpi;
 import com.evalora.backend.entity.KpiMaster;
 import com.evalora.backend.entity.PerformanceCycle;
-import com.evalora.backend.entity.SelfAssessment;
 import com.evalora.backend.entity.User;
 import com.evalora.backend.entity.enums.AssignmentStatus;
 import com.evalora.backend.entity.enums.CycleStatus;
@@ -150,9 +150,11 @@ class EmployeeSelfAssessmentIntegrationTest {
         otherEmployeeToken = jwtService.generateToken(otherEmployee.getUser());
 
         cycleId = cycleService.create(CycleTestData.request("Annual 2026"), hrUser.getId()).id();
+        qualityMaster.setKpiType(KpiType.HR);
+        kpiRepository.saveAndFlush(qualityMaster);
         cycleService.configureKpis(cycleId, new ConfigureCycleKpisRequest(List.of(
-                new CycleKpiSelectionRequest(deliveryMaster.getId(), new BigDecimal("60.00")),
-                new CycleKpiSelectionRequest(qualityMaster.getId(), new BigDecimal("40.00")))));
+                new CycleKpiSelectionRequest(deliveryMaster.getId(), new BigDecimal("75.00")),
+                new CycleKpiSelectionRequest(qualityMaster.getId(), new BigDecimal("25.00")))));
         cycleService.configureEmployees(cycleId, new ConfigureCycleEmployeesRequest(List.of(
                 new CycleEmployeeSelectionRequest(employee.getId(), manager.getId()),
                 new CycleEmployeeSelectionRequest(otherEmployee.getId(), manager.getId()))));
@@ -171,7 +173,8 @@ class EmployeeSelfAssessmentIntegrationTest {
         // A draft cycle with a Phase 3D roster row that must stay invisible.
         Long draftCycleId = cycleService.create(CycleTestData.request("Draft 2026"), hrUser.getId()).id();
         cycleService.configureKpis(draftCycleId, new ConfigureCycleKpisRequest(List.of(
-                new CycleKpiSelectionRequest(deliveryMaster.getId(), null))));
+                new CycleKpiSelectionRequest(deliveryMaster.getId(), new BigDecimal("75.00")),
+                new CycleKpiSelectionRequest(qualityMaster.getId(), new BigDecimal("25.00")))));
         List<CycleEmployeeResponse> draftRoster = cycleService.configureEmployees(draftCycleId,
                 new ConfigureCycleEmployeesRequest(List.of(
                         new CycleEmployeeSelectionRequest(employee.getId(), manager.getId()))));
@@ -372,7 +375,7 @@ class EmployeeSelfAssessmentIntegrationTest {
         assertThat(delivery.name()).isEqualTo("Delivery Quality");
         assertThat(delivery.description()).isEqualTo("Meets agreed deadlines.");
         assertThat(delivery.category()).isEqualTo("Delivery");
-        assertThat(delivery.weightage()).isEqualByComparingTo("60.00");
+        assertThat(delivery.weightage()).isEqualByComparingTo("75.00");
         assertThat(delivery.rating()).isNull();
         assertThat(delivery.comment()).isNull();
 
@@ -380,7 +383,7 @@ class EmployeeSelfAssessmentIntegrationTest {
                 .filter(kpi -> kpi.employeeKpiId().equals(secondEmployeeKpiId))
                 .findFirst().orElseThrow();
         assertThat(quality.name()).isEqualTo("Quality");
-        assertThat(quality.weightage()).isEqualByComparingTo("40.00");
+        assertThat(quality.weightage()).isEqualByComparingTo("25.00");
     }
 
     @Test

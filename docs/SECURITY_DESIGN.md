@@ -408,13 +408,15 @@ Success — HTTP 200:
   "user": {
     "id": 1,
     "email": "employee@evalora.local",
-    "role": "EMPLOYEE"
+    "role": "EMPLOYEE",
+    "fullName": "Asha Rao",
+    "companyName": "Northwind Labs"
   }
 }
 ```
 
 - `expiresIn` is in **seconds** and is derived from `evalora.jwt.expiration-ms / 1000`. It is never hardcoded.
-- `user` is `AuthUserResponse`: id, email and role only. No hash, counter, lock timestamp or last-login timestamp.
+- `user` is `AuthUserResponse`: id, email, role, profile name and the associated company name when available. No hash, counter, lock timestamp or last-login timestamp.
 - `tokenType` is always `Bearer`; the client sends `Authorization: Bearer <token>` afterwards.
 - Blank or missing fields are rejected by Bean Validation with HTTP 400 before the service is called.
 
@@ -472,12 +474,14 @@ Requires a valid `Authorization: Bearer <token>` header. Returns:
 {
   "id": 1,
   "email": "employee@evalora.local",
-  "role": "EMPLOYEE"
+  "role": "EMPLOYEE",
+  "fullName": "Asha Rao",
+  "companyName": "Northwind Labs"
 }
 ```
 
-- The body comes entirely from `EvaloraPrincipal` in the `SecurityContext`, which the JWT filter built from the
-  current `users` row.
+- The caller identity and role come from the authenticated account. Profile and company names are loaded from that
+  account's own profile and company association.
 - There is no id parameter. A client-supplied `?id=` (or body) is ignored, so one user cannot read another user's
   account through this endpoint.
 - The role is the role stored in the database at request time, not the `role` claim in the token. A role change takes
@@ -642,10 +646,10 @@ run in any other profile.
 - The role is chosen by the endpoint; `CreateStaffRequest` has no role field.
 - Email is trimmed/normalised once with `EmailNormalizer`; uniqueness is case-insensitive (service pre-check plus the
   database functional unique index).
-- `employee_code` is unique case-insensitively: the service checks first, and the V3 functional unique index
-  (`ux_employees_code_lower` on `LOWER(employee_code)`) closes the concurrent-insert gap while V1's case-sensitive
-  constraint remains in place. V3 refuses to run over pre-existing case-insensitive duplicates and reports them.
-- Initial password must satisfy the Phase 3B3 policy and is BCrypt-hashed with the shared strength-12 encoder.
+- `employee_code` is generated from the account ID using the `MGR-####` or `EMP-####` format, with a numeric suffix
+  when needed. V10 enforces case-insensitive uniqueness within each company using `ux_employees_code_lower`.
+- HR does not choose an initial password. The account receives a BCrypt hash for a random undisclosed value and
+  becomes usable only after the recipient activates the account and sets a password.
 - `User` + `Employee` (+ optional reporting assignment) are written in one transaction. A failure rolls all of it back;
   this is verified by `EmployeeCreationRollbackIntegrationTest`.
 - A manager request with a `managerId` is rejected; managers have no manager in v1.

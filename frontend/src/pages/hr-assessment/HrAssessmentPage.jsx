@@ -68,7 +68,7 @@ function HrAssessmentForm({ assessment, onRefresh }) {
 
   function validateRatings() {
     if (assessment.kpis.length === 0) {
-      return 'No KPI snapshots are assigned to this assessment.'
+      return 'No KPIs are assigned to this assessment.'
     }
     if (entries.some((entry) => {
       const rating = Number(entry.rating)
@@ -183,18 +183,18 @@ function HrAssessmentForm({ assessment, onRefresh }) {
         KPIs only. HR KPI scoring combines the manager and HR ratings.
       </p>
       {assessment.kpis.length === 0 && (
-        <p className="management-empty">No KPI snapshots are assigned to this assessment.</p>
+        <p className="management-empty">No KPIs are assigned to this assessment.</p>
       )}
       <div className="manager-assessment-kpis">
         {assessment.kpis.map((kpi) => {
           const entry = entries.find((item) => item.employeeKpiId === kpi.employeeKpiId)
           return (
-            <fieldset
+            <fieldset aria-label={kpi.name}
               className="manager-assessment-kpi"
               key={kpi.employeeKpiId}
               disabled={!editable || isSaving || isFinalizing}
             >
-              <legend>{kpi.name}</legend>
+              <h3 className="assessment-kpi-title">{kpi.name}</h3>
               {kpi.description && <p className="manager-assessment-description">{kpi.description}</p>}
               <dl className="manager-assessment-kpi-details">
                 {kpi.category && <div><dt>Category</dt><dd>{kpi.category}</dd></div>}

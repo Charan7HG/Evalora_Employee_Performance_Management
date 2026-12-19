@@ -43,7 +43,7 @@ export function getApiErrorMessage(error) {
   const serverMessage = error?.response?.data?.message
 
   if (!error?.response) {
-    return 'Unable to reach Evalora. Check your connection and whether the backend is running.'
+    return 'Unable to reach Evalora. Check your connection and try again.'
   }
 
   if (status === 400) {

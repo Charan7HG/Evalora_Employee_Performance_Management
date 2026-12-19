@@ -275,7 +275,7 @@ describe('HR performance results', () => {
     expect(await screen.findByText('Good delivery.')).toBeTruthy()
     expect(await screen.findByText('Consistent delivery.')).toBeTruthy()
     expect(screen.getAllByText('Employee self-rating (reference only)')).toHaveLength(2)
-    expect(screen.getByText(/does not calculate, reconstruct or approximate scores/i)).toBeTruthy()
+    expect(screen.getByText(/self-ratings are for reference only and do not contribute/i)).toBeTruthy()
     expect(resultApi.getHrResult).toHaveBeenCalledWith('51')
   })
 

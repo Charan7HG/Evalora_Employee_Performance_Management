@@ -208,7 +208,7 @@ describe('manager assessment workflow', () => {
     expect(within(managerRating).getAllByRole('option').map((option) => option.value))
       .toEqual(['', '1', '2', '3', '4', '5'])
     expect(screen.getByLabelText('Manager comment for Delivery Quality')).toBeTruthy()
-    expect(screen.getByText(/Your ratings are stored separately from HR ratings/i)).toBeTruthy()
+    expect(screen.getByText(/Employee self-ratings and comments are for context only/i)).toBeTruthy()
   })
 
   it('saves partial ratings and comments without changing read-only employee values', async () => {

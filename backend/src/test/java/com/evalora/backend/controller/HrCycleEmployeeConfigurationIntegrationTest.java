@@ -1,7 +1,6 @@
 package com.evalora.backend.controller;
 
 import com.evalora.backend.dto.CycleEmployeeSelectionRequest;
-import com.evalora.backend.dto.CycleRequest;
 import com.evalora.backend.dto.CycleResponse;
 import com.evalora.backend.dto.ConfigureCycleEmployeesRequest;
 import com.evalora.backend.entity.Employee;
@@ -340,7 +339,9 @@ class HrCycleEmployeeConfigurationIntegrationTest {
     private Employee profile(Role role, String code, String name) {
         User user = userRepository.saveAndFlush(
                 CycleTestData.user(code.toLowerCase() + "@evalora.local", role));
-        return employeeRepository.saveAndFlush(CycleTestData.profile(user, code, name));
+        Employee employee = CycleTestData.profile(user, code, name);
+        employee.setJobCategory(com.evalora.backend.entity.enums.JobCategory.OTHER);
+        return employeeRepository.saveAndFlush(employee);
     }
 
     private void linkReportingLine(Employee report, Employee reviewingManager) {

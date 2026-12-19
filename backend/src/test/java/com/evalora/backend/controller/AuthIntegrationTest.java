@@ -1,8 +1,10 @@
 package com.evalora.backend.controller;
 
 import com.evalora.backend.dto.LoginResponse;
+import com.evalora.backend.entity.Company;
 import com.evalora.backend.entity.User;
 import com.evalora.backend.entity.enums.Role;
+import com.evalora.backend.repository.CompanyRepository;
 import com.evalora.backend.repository.UserRepository;
 import com.evalora.backend.security.JwtService;
 import org.junit.jupiter.api.BeforeEach;
@@ -64,17 +66,25 @@ class AuthIntegrationTest {
     private UserRepository userRepository;
 
     @Autowired
+    private CompanyRepository companyRepository;
+
+    @Autowired
     private JwtService jwtService;
 
     @Autowired
     private ObjectMapper objectMapper;
 
     private User employee;
+    private Company company;
 
     @BeforeEach
     void setUp() {
         userRepository.deleteAll();
-        employee = userRepository.saveAndFlush(user(EMAIL, Role.EMPLOYEE, true, null));
+        companyRepository.deleteAll();
+        company = companyRepository.saveAndFlush(new Company("Evalora Test Company"));
+        employee = user(EMAIL, Role.EMPLOYEE, true, null);
+        employee.associate(company);
+        employee = userRepository.saveAndFlush(employee);
     }
 
     // ------------------------------------------------------------------- login
@@ -90,6 +100,7 @@ class AuthIntegrationTest {
                 .andExpect(jsonPath("$.user.id").value(employee.getId()))
                 .andExpect(jsonPath("$.user.email").value(EMAIL))
                 .andExpect(jsonPath("$.user.role").value("EMPLOYEE"))
+                .andExpect(jsonPath("$.user.companyName").value(company.getName()))
                 .andExpect(jsonPath("$.user.passwordHash").doesNotExist())
                 .andExpect(jsonPath("$.user.password").doesNotExist())
                 .andExpect(jsonPath("$.user.failedLoginAttempts").doesNotExist())
@@ -316,6 +327,7 @@ class AuthIntegrationTest {
                 .andExpect(jsonPath("$.id").value(employee.getId()))
                 .andExpect(jsonPath("$.email").value(EMAIL))
                 .andExpect(jsonPath("$.role").value("EMPLOYEE"))
+                .andExpect(jsonPath("$.companyName").value(company.getName()))
                 .andExpect(jsonPath("$.passwordHash").doesNotExist());
     }
 

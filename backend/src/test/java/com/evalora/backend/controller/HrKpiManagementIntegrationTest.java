@@ -1,11 +1,14 @@
 package com.evalora.backend.controller;
 
 import com.evalora.backend.dto.CreateKpiRequest;
+import com.evalora.backend.dto.CreateKpiBatchRequest;
 import com.evalora.backend.dto.KpiResponse;
 import com.evalora.backend.dto.UpdateKpiRequest;
 import com.evalora.backend.entity.KpiMaster;
 import com.evalora.backend.entity.User;
 import com.evalora.backend.entity.enums.Role;
+import com.evalora.backend.entity.enums.JobCategory;
+import com.evalora.backend.entity.enums.KpiType;
 import com.evalora.backend.repository.KpiMasterRepository;
 import com.evalora.backend.repository.UserRepository;
 import com.evalora.backend.security.JwtService;
@@ -25,6 +28,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
 import java.util.Map;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -78,13 +82,13 @@ class HrKpiManagementIntegrationTest {
 
     @Test
     void hrCanCreateAKpi() throws Exception {
-        KpiResponse created = createKpi("Delivery Quality", "Meets agreed deadlines.",
-                "Delivery", new BigDecimal("25.00"));
+        KpiResponse created = completeCategory("Delivery Quality", "Meets agreed deadlines.", "Delivery");
 
         assertThat(created.id()).isNotNull();
         assertThat(created.name()).isEqualTo("Delivery Quality");
         assertThat(created.description()).isEqualTo("Meets agreed deadlines.");
         assertThat(created.category()).isEqualTo("Delivery");
+        assertThat(created.jobCategory()).isEqualTo(JobCategory.OTHER.name());
         assertThat(created.defaultWeightage()).isEqualByComparingTo("25.00");
         assertThat(created.active()).isTrue();
         assertThat(created.createdById()).isEqualTo(hrUser.getId());
@@ -96,13 +100,69 @@ class HrKpiManagementIntegrationTest {
     }
 
     @Test
+    void createsSelectedKpisTogetherWithTheirJobCategoriesAndWeights() throws Exception {
+        List<CreateKpiRequest> selected = List.of(
+                new CreateKpiRequest("Code Quality", null, null, new BigDecimal("75.00"),
+                        KpiType.MANAGER, JobCategory.SOFTWARE_DEVELOPER),
+                new CreateKpiRequest("Feature Delivery", null, null, new BigDecimal("25.00"),
+                        KpiType.HR, JobCategory.SOFTWARE_DEVELOPER));
+
+        mockMvc.perform(authed(post("/api/hr/kpis/batch"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(new CreateKpiBatchRequest(selected))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].jobCategory").value("SOFTWARE_DEVELOPER"))
+                .andExpect(jsonPath("$[0].defaultWeightage").value(75.00))
+                .andExpect(jsonPath("$[1].jobCategory").value("SOFTWARE_DEVELOPER"))
+                .andExpect(jsonPath("$[1].defaultWeightage").value(25.00));
+
+        assertThat(kpiRepository.count()).isEqualTo(2);
+    }
+
+    @Test
+    void duplicateNamesInOneBatchRollBackEveryKpi() throws Exception {
+        List<CreateKpiRequest> selected = List.of(
+                new CreateKpiRequest("Code Quality", null, null, new BigDecimal("50.00"),
+                        KpiType.MANAGER, JobCategory.SOFTWARE_DEVELOPER),
+                new CreateKpiRequest("code quality", null, null, new BigDecimal("50.00"),
+                        KpiType.MANAGER, JobCategory.SOFTWARE_DEVELOPER));
+
+        mockMvc.perform(authed(post("/api/hr/kpis/batch"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(new CreateKpiBatchRequest(selected))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("A KPI with this name already exists."));
+
+        assertThat(kpiRepository.count()).isZero();
+    }
+
+    @Test
+    void batchRejectsWeightsThatDoNotMeetManagerAndHrTargetsAndCreatesNothing() throws Exception {
+        List<CreateKpiRequest> selected = List.of(
+                new CreateKpiRequest("Code Quality", null, null, new BigDecimal("70.00"),
+                        KpiType.MANAGER, JobCategory.SOFTWARE_DEVELOPER),
+                new CreateKpiRequest("Feature Delivery", null, null, new BigDecimal("25.00"),
+                        KpiType.HR, JobCategory.SOFTWARE_DEVELOPER));
+
+        mockMvc.perform(authed(post("/api/hr/kpis/batch"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(new CreateKpiBatchRequest(selected))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message")
+                        .value("For each job category, manager KPI weights must total 75% and HR KPI weights must total 25%."));
+
+        assertThat(kpiRepository.count()).isZero();
+    }
+
+    @Test
     void creationTrimsTextAndAllowsMissingOptionalFields() throws Exception {
-        KpiResponse created = createKpi("  Delivery Quality  ", "   ", " ", null);
+        KpiResponse created = completeCategory("  Delivery Quality  ", "   ", " ");
 
         assertThat(created.name()).isEqualTo("Delivery Quality");
         assertThat(created.description()).isNull();
         assertThat(created.category()).isNull();
-        assertThat(created.defaultWeightage()).isNull();
+        assertThat(created.defaultWeightage()).isEqualByComparingTo("25");
     }
 
     @Test
@@ -165,7 +225,7 @@ class HrKpiManagementIntegrationTest {
 
     @Test
     void duplicateNameIsRejected() throws Exception {
-        createKpi("Delivery Quality", null, null, null);
+        seedKpi("Delivery Quality", null, null, null);
 
         mockMvc.perform(authed(post("/api/hr/kpis"))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -178,7 +238,7 @@ class HrKpiManagementIntegrationTest {
 
     @Test
     void duplicateNameIgnoringCaseIsRejected() throws Exception {
-        createKpi("Delivery Quality", null, null, null);
+        seedKpi("Delivery Quality", null, null, null);
 
         mockMvc.perform(authed(post("/api/hr/kpis"))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -191,7 +251,9 @@ class HrKpiManagementIntegrationTest {
 
     @Test
     void creatorAndStateCannotBeSuppliedByTheClient() throws Exception {
+        seedKpi("Manager KPI", null, null, new BigDecimal("75"));
         String body = json(Map.of(
+                "kpiType", "HR", "defaultWeightage", 25,
                 "name", "Client Controlled",
                 "id", 12345,
                 "active", false,
@@ -208,16 +270,16 @@ class HrKpiManagementIntegrationTest {
 
         KpiResponse created = read(result);
         assertThat(created.id()).isNotEqualTo(12345L);
-        assertThat(kpiRepository.count()).isEqualTo(1);
+        assertThat(kpiRepository.count()).isEqualTo(2);
     }
 
     // -------------------------------------------------------------------- read
 
     @Test
     void listReturnsEveryKpiNewestFirst() throws Exception {
-        createKpi("First KPI", null, null, null);
-        createKpi("Second KPI", null, null, null);
-        createKpi("Third KPI", null, null, null);
+        seedKpi("First KPI", null, null, null);
+        seedKpi("Second KPI", null, null, null);
+        seedKpi("Third KPI", null, null, null);
 
         mockMvc.perform(authed(get("/api/hr/kpis")))
                 .andExpect(status().isOk())
@@ -229,8 +291,8 @@ class HrKpiManagementIntegrationTest {
 
     @Test
     void listFiltersByActiveStatus() throws Exception {
-        KpiResponse active = createKpi("Active KPI", null, null, null);
-        KpiResponse inactive = createKpi("Inactive KPI", null, null, null);
+        KpiResponse active = seedKpi("Active KPI", null, null, null);
+        KpiResponse inactive = seedKpi("Inactive KPI", null, null, null);
         mockMvc.perform(authed(patch("/api/hr/kpis/{id}/deactivate", inactive.id())))
                 .andExpect(status().isOk());
 
@@ -259,7 +321,7 @@ class HrKpiManagementIntegrationTest {
 
     @Test
     void hrCanReadOneKpi() throws Exception {
-        KpiResponse created = createKpi("Customer Focus", "Listens before acting.",
+        KpiResponse created = seedKpi("Customer Focus", "Listens before acting.",
                 "Behaviour", new BigDecimal("15.50"));
 
         mockMvc.perform(authed(get("/api/hr/kpis/{id}", created.id())))
@@ -283,7 +345,7 @@ class HrKpiManagementIntegrationTest {
 
     @Test
     void hrCanUpdateKpiDetails() throws Exception {
-        KpiResponse created = createKpi("Delivery Quality", "Old description.",
+        KpiResponse created = seedKpi("Delivery Quality", "Old description.",
                 "Delivery", new BigDecimal("10.00"));
 
         mockMvc.perform(authed(put("/api/hr/kpis/{id}", created.id()))
@@ -304,7 +366,7 @@ class HrKpiManagementIntegrationTest {
 
     @Test
     void updateCannotChangeStateOrCreator() throws Exception {
-        KpiResponse created = createKpi("State Protected", null, null, null);
+        KpiResponse created = seedKpi("State Protected", null, null, null);
         mockMvc.perform(authed(patch("/api/hr/kpis/{id}/deactivate", created.id())))
                 .andExpect(status().isOk());
 
@@ -326,7 +388,7 @@ class HrKpiManagementIntegrationTest {
 
     @Test
     void updateRejectsInvalidFields() throws Exception {
-        KpiResponse created = createKpi("Valid Name", null, null, null);
+        KpiResponse created = seedKpi("Valid Name", null, null, null);
 
         mockMvc.perform(authed(put("/api/hr/kpis/{id}", created.id()))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -344,8 +406,8 @@ class HrKpiManagementIntegrationTest {
 
     @Test
     void updateRejectsDuplicateName() throws Exception {
-        createKpi("Existing KPI", null, null, null);
-        KpiResponse other = createKpi("Other KPI", null, null, null);
+        seedKpi("Existing KPI", null, null, null);
+        KpiResponse other = seedKpi("Other KPI", null, null, null);
 
         mockMvc.perform(authed(put("/api/hr/kpis/{id}", other.id()))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -356,7 +418,7 @@ class HrKpiManagementIntegrationTest {
 
     @Test
     void updateMayChangeOnlyTheCaseOfItsOwnName() throws Exception {
-        KpiResponse created = createKpi("Delivery Quality", null, null, null);
+        KpiResponse created = seedKpi("Delivery Quality", null, null, null);
 
         mockMvc.perform(authed(put("/api/hr/kpis/{id}", created.id()))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -378,7 +440,7 @@ class HrKpiManagementIntegrationTest {
 
     @Test
     void deactivationOnlyFlipsTheActiveFlag() throws Exception {
-        KpiResponse created = createKpi("Soft Deleted KPI", "Kept for history.",
+        KpiResponse created = seedKpi("Soft Deleted KPI", "Kept for history.",
                 "Delivery", new BigDecimal("20.00"));
 
         mockMvc.perform(authed(patch("/api/hr/kpis/{id}/deactivate", created.id())))
@@ -393,7 +455,7 @@ class HrKpiManagementIntegrationTest {
 
     @Test
     void reactivationRestoresTheKpi() throws Exception {
-        KpiResponse created = createKpi("Revived KPI", null, null, null);
+        KpiResponse created = seedKpi("Revived KPI", null, null, null);
         mockMvc.perform(authed(patch("/api/hr/kpis/{id}/deactivate", created.id())))
                 .andExpect(status().isOk());
 
@@ -406,7 +468,7 @@ class HrKpiManagementIntegrationTest {
 
     @Test
     void repeatedDeactivationIsRejected() throws Exception {
-        KpiResponse created = createKpi("Idempotency Check", null, null, null);
+        KpiResponse created = seedKpi("Idempotency Check", null, null, null);
         mockMvc.perform(authed(patch("/api/hr/kpis/{id}/deactivate", created.id())))
                 .andExpect(status().isOk());
 
@@ -417,7 +479,7 @@ class HrKpiManagementIntegrationTest {
 
     @Test
     void repeatedReactivationIsRejected() throws Exception {
-        KpiResponse created = createKpi("Still Active", null, null, null);
+        KpiResponse created = seedKpi("Still Active", null, null, null);
 
         mockMvc.perform(authed(patch("/api/hr/kpis/{id}/reactivate", created.id())))
                 .andExpect(status().isConflict())
@@ -437,14 +499,28 @@ class HrKpiManagementIntegrationTest {
 
     // ----------------------------------------------------------------- helpers
 
-    private KpiResponse createKpi(String name, String description, String category,
+    private KpiResponse seedKpi(String name, String description, String category,
                                   BigDecimal weightage) throws Exception {
-        MvcResult result = mockMvc.perform(authed(post("/api/hr/kpis"))
+        KpiMaster row = new KpiMaster();
+        row.setName(name);
+        row.setDescription(description);
+        row.setCategory(category);
+        row.setDefaultWeightage(weightage);
+        row.setJobCategory(JobCategory.OTHER);
+        row.setKpiType(KpiType.MANAGER);
+        row.setCreatedBy(hrUser);
+        row.setActive(true);
+        Long id = kpiRepository.saveAndFlush(row).getId();
+        return read(mockMvc.perform(authed(get("/api/hr/kpis/" + id))).andExpect(status().isOk()).andReturn());
+    }
+
+    private KpiResponse completeCategory(String name, String description, String category) throws Exception {
+        seedKpi("Manager KPI", null, null, new BigDecimal("75"));
+        return read(mockMvc.perform(authed(post("/api/hr/kpis"))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(json(new CreateKpiRequest(name, description, category, weightage))))
-                .andExpect(status().isCreated())
-                .andReturn();
-        return read(result);
+                        .content(json(new CreateKpiRequest(name, description, category,
+                                new BigDecimal("25"), KpiType.HR, JobCategory.OTHER))))
+                .andExpect(status().isCreated()).andReturn());
     }
 
     private KpiResponse read(MvcResult result) throws Exception {

@@ -247,6 +247,6 @@ describe('authentication API client', () => {
     expect(getApiErrorMessage({ response: { status: 500, data: { message: 'internal stack detail' } } }))
       .toBe('Evalora could not complete your request. Please try again later.')
     expect(getApiErrorMessage(new axios.AxiosError('Network Error', 'ERR_NETWORK')))
-      .toBe('Unable to reach Evalora. Check your connection and whether the backend is running.')
+      .toBe('Unable to reach Evalora. Check your connection and try again.')
   })
 })

@@ -16,7 +16,6 @@ import com.evalora.backend.entity.EmployeeKpi;
 import com.evalora.backend.entity.HrAssessment;
 import com.evalora.backend.entity.KpiMaster;
 import com.evalora.backend.entity.ManagerAssessment;
-import com.evalora.backend.entity.PerformanceCycle;
 import com.evalora.backend.entity.PerformanceResult;
 import com.evalora.backend.entity.PerformanceResultItem;
 import com.evalora.backend.entity.SelfAssessment;
@@ -162,8 +161,8 @@ class PerformanceResultGenerationIntegrationTest {
 
         cycleId = cycleService.create(CycleTestData.request("Annual 2026"), hrUser.getId()).id();
         cycleService.configureKpis(cycleId, new ConfigureCycleKpisRequest(List.of(
-                new CycleKpiSelectionRequest(deliveryMaster.getId(), new BigDecimal("60.00")),
-                new CycleKpiSelectionRequest(qualityMaster.getId(), new BigDecimal("40.00")))));
+                new CycleKpiSelectionRequest(deliveryMaster.getId(), new BigDecimal("75.00")),
+                new CycleKpiSelectionRequest(qualityMaster.getId(), new BigDecimal("25.00")))));
         cycleService.configureEmployees(cycleId, new ConfigureCycleEmployeesRequest(List.of(
                 new CycleEmployeeSelectionRequest(employee.getId(), manager.getId()))));
         cycleService.publish(cycleId);
@@ -208,7 +207,7 @@ class PerformanceResultGenerationIntegrationTest {
 
         PerformanceResultItem first = items.get(firstEmployeeKpiId);
         assertThat(first.getKpiName()).isEqualTo("Delivery Quality");
-        assertThat(first.getWeightage()).isEqualByComparingTo("60.00");
+        assertThat(first.getWeightage()).isEqualByComparingTo("75.00");
         assertThat(first.getManagerRating()).isEqualTo((short) 4);
         assertThat(first.getHrRating()).isNull();
         assertThat(first.getFinalScore()).isEqualByComparingTo("4.00");
@@ -217,7 +216,7 @@ class PerformanceResultGenerationIntegrationTest {
 
         PerformanceResultItem second = items.get(secondEmployeeKpiId);
         assertThat(second.getKpiName()).isEqualTo("Quality");
-        assertThat(second.getWeightage()).isEqualByComparingTo("40.00");
+        assertThat(second.getWeightage()).isEqualByComparingTo("25.00");
         assertThat(second.getManagerRating()).isEqualTo((short) 4);
         assertThat(second.getHrRating()).isEqualTo((short) 5);
         assertThat(second.getFinalScore()).isEqualByComparingTo("4.50");
@@ -254,6 +253,7 @@ class PerformanceResultGenerationIntegrationTest {
 
     @Test
     void managerOnlyCycleUsesTheManagerCategoryWithoutRedistribution() {
+        setWeights(new BigDecimal("60.00"), new BigDecimal("40.00"));
         EmployeeKpi second = employeeKpiRepository.findById(secondEmployeeKpiId).orElseThrow();
         second.setKpiType(KpiType.MANAGER);
         employeeKpiRepository.saveAndFlush(second);
@@ -277,6 +277,7 @@ class PerformanceResultGenerationIntegrationTest {
 
     @Test
     void hrOnlyCycleUsesTheHrCategoryWithoutRedistribution() {
+        setWeights(new BigDecimal("60.00"), new BigDecimal("40.00"));
         EmployeeKpi first = employeeKpiRepository.findById(firstEmployeeKpiId).orElseThrow();
         first.setKpiType(KpiType.HR);
         employeeKpiRepository.saveAndFlush(first);
@@ -340,12 +341,12 @@ class PerformanceResultGenerationIntegrationTest {
         PerformanceResult result = resultRepository.findByAssignment_Id(assignmentId).orElseThrow();
         PerformanceResultItem first = itemsByKpi(result).get(firstEmployeeKpiId);
         assertThat(first.getKpiName()).isEqualTo("Delivery Quality");
-        assertThat(first.getWeightage()).isEqualByComparingTo("60.00");
+        assertThat(first.getWeightage()).isEqualByComparingTo("75.00");
         assertThat(first.getFinalScore()).isEqualByComparingTo("4.00");
 
         EmployeeKpi snapshot = employeeKpiRepository.findById(firstEmployeeKpiId).orElseThrow();
         assertThat(snapshot.getKpiName()).isEqualTo("Delivery Quality");
-        assertThat(snapshot.getWeightage()).isEqualByComparingTo("60.00");
+        assertThat(snapshot.getWeightage()).isEqualByComparingTo("75.00");
     }
 
     // ---------------------------------------------------- invalid scoring input

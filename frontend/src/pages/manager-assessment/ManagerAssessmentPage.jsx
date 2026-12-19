@@ -70,7 +70,7 @@ function ManagerAssessmentForm({ assessment, onRefresh }) {
 
   function validateRatings() {
     if (assessment.kpis.length === 0) {
-      return 'No KPI snapshots are assigned to this assessment.'
+      return 'No KPIs are assigned to this assessment.'
     }
     if (entries.length === 0) {
       return 'No KPIs are assigned to this assessment.'
@@ -193,23 +193,22 @@ function ManagerAssessmentForm({ assessment, onRefresh }) {
         <span>Manager ratings completed: {ratedCount} of {entries.length}</span>
       </div>
       <p className="manager-assessment-reference-note">
-        Employee self-ratings and comments are shown for reference only and are read-only.
-        Self-ratings are reference only. Your ratings are stored separately from HR ratings; HR
-        will add a separate rating to each HR-assessed KPI.
+        Employee self-ratings and comments are for context only. They are read-only
+        and do not affect the final score. HR also rates each HR-assessed KPI.
       </p>
       {assessment.kpis.length === 0 && (
-        <p className="management-empty">No KPI snapshots are assigned to this assessment.</p>
+        <p className="management-empty">No KPIs are assigned to this assessment.</p>
       )}
       <div className="manager-assessment-kpis">
         {assessment.kpis.map((kpi) => {
           const entry = entries.find((item) => item.employeeKpiId === kpi.employeeKpiId)
           return (
-            <fieldset
+            <fieldset aria-label={kpi.name}
               className="manager-assessment-kpi"
               key={kpi.employeeKpiId}
               disabled={!editable || isSaving || isSubmitting}
             >
-              <legend>{kpi.name}</legend>
+              <h3 className="assessment-kpi-title">{kpi.name}</h3>
               {kpi.description && <p className="manager-assessment-description">{kpi.description}</p>}
               <dl className="manager-assessment-kpi-details">
                 {kpi.category && <div><dt>Category</dt><dd>{kpi.category}</dd></div>}

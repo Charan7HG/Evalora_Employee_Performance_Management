@@ -90,17 +90,15 @@ export default function ResultDetails({ result }) {
           </div>
         </div>
         <p className="result-source-note">
-          The overall score, grade and KPI final scores are supplied by the backend.
-          This page only displays stored values; it does not calculate, reconstruct or
-          approximate scores. Employee self-ratings are reference-only and are not
-          treated as final scores.
+          Employee self-ratings are for reference only and do not contribute to final
+          scores.
         </p>
       </section>
 
       <section className="result-kpi-section" aria-labelledby="result-kpi-title">
         <h2 id="result-kpi-title">KPI results</h2>
         {items.length === 0 && (
-          <p className="management-empty">No KPI result items were returned for this result.</p>
+          <p className="management-empty">No KPI ratings are available for this result.</p>
         )}
         <div className="result-kpis">
           {items.map((item) => (

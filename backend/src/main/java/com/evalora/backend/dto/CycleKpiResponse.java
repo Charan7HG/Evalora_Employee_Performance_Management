@@ -9,6 +9,7 @@ public record CycleKpiResponse(
         String name,
         String description,
         String category,
+        String jobCategory,
         String kpiType,
         BigDecimal weightage) {
 }

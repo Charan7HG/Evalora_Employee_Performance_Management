@@ -13,6 +13,7 @@ import com.evalora.backend.entity.Employee;
 import com.evalora.backend.entity.EmployeeAssignment;
 import com.evalora.backend.entity.EmployeeKpi;
 import com.evalora.backend.entity.enums.KpiType;
+import com.evalora.backend.entity.enums.JobCategory;
 import com.evalora.backend.entity.EmployeeManagerAssignment;
 import com.evalora.backend.entity.KpiMaster;
 import com.evalora.backend.entity.PerformanceCycle;
@@ -41,6 +42,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -49,6 +51,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 
 /**
  * HR-side management of performance cycles: the cycle itself, its KPI
@@ -72,7 +75,8 @@ public class PerformanceCycleService {
 
     private static final int MAX_NAME_LENGTH = 150;
     private static final BigDecimal MAX_WEIGHTAGE = new BigDecimal("100");
-    private static final BigDecimal REQUIRED_TOTAL = new BigDecimal("100");
+    private static final BigDecimal MANAGER_KPI_WEIGHT_TOTAL = new BigDecimal("75");
+    private static final BigDecimal HR_KPI_WEIGHT_TOTAL = new BigDecimal("25");
 
     private final PerformanceCycleRepository cycleRepository;
     private final CycleKpiRepository cycleKpiRepository;
@@ -183,6 +187,24 @@ public class PerformanceCycleService {
         return toResponse(saveCycle(cycle));
     }
 
+    @Transactional
+    public void deleteDraft(Long cycleId) {
+        PerformanceCycle cycle = lockDraftCycle(cycleId, "Only a DRAFT cycle can be deleted.");
+        List<EmployeeAssignment> assignments =
+                assignmentRepository.findByCycle_IdOrderByEmployee_IdAsc(cycleId);
+        if (assignments.stream().anyMatch(assignment ->
+                employeeKpiRepository.countByAssignment_Id(assignment.getId()) > 0)) {
+            throw conflict("This draft contains assessment data and cannot be deleted.");
+        }
+
+        assignmentRepository.deleteAll(assignments);
+        assignmentRepository.flush();
+        cycleKpiRepository.deleteAll(cycleKpiRepository.findByCycle_IdOrderByIdAsc(cycleId));
+        cycleKpiRepository.flush();
+        cycleRepository.delete(cycle);
+        cycleRepository.flush();
+    }
+
     // -------------------------------------------------------------- KPI roster
 
     /**
@@ -224,6 +246,11 @@ public class PerformanceCycleService {
             selected.add(new SelectedKpi(kpi, normalizeWeightage(selection.weightage())));
         }
 
+        List<EmployeeAssignment> cycleAssignments =
+                assignmentRepository.findByCycle_IdOrderByEmployee_IdAsc(cycleId);
+        if (!cycleAssignments.isEmpty() && !selected.isEmpty()) {
+            validateCategories(cycleAssignments, selected);
+        }
         validateWeightage(selected);
 
         List<CycleKpi> existing = cycleKpiRepository.findByCycle_IdOrderByIdAsc(cycleId);
@@ -321,7 +348,8 @@ public class PerformanceCycleService {
             assertAppraisee(employee);
             assertReviewer(manager);
 
-            selected.add(new SelectedEmployee(employee, manager));
+            JobCategory jobCategory = profileCategory(employee);
+            selected.add(new SelectedEmployee(employee, manager, jobCategory));
         }
 
         List<EmployeeAssignment> existing =
@@ -335,6 +363,7 @@ public class PerformanceCycleService {
             assignment.setCycle(cycle);
             assignment.setEmployee(choice.employee());
             assignment.setManager(choice.manager());
+            assignment.setJobCategory(choice.jobCategory());
             assignment.setStatus(AssignmentStatus.SELF_ASSESSMENT_PENDING);
             replacements.add(assignment);
         }
@@ -360,9 +389,6 @@ public class PerformanceCycleService {
         if (cycleKpis.isEmpty()) {
             throw invalid("At least one KPI must be configured before publishing.");
         }
-        validateWeightage(cycleKpis.stream()
-                .map(ck -> new SelectedKpi(ck.getKpi(), ck.getWeightage()))
-                .toList());
         for (CycleKpi cycleKpi : cycleKpis) {
             if (!cycleKpi.getKpi().isActive()) {
                 throw conflict("KPI '" + cycleKpi.getKpi().getName()
@@ -375,7 +401,6 @@ public class PerformanceCycleService {
         if (assignments.isEmpty()) {
             throw invalid("At least one employee must be assigned before publishing.");
         }
-
         // Lock every person referenced by the roster in ascending id order,
         // then re-validate the live role and state. This closes the window
         // between roster configuration and publication.
@@ -405,12 +430,24 @@ public class PerformanceCycleService {
             }
             assertAppraisee(employee);
             assertReviewer(manager);
+            assignment.setJobCategory(profileCategory(employee));
         }
+
+        List<SelectedKpi> selected = cycleKpis.stream()
+                .map(ck -> new SelectedKpi(ck.getKpi(), ck.getWeightage())).toList();
+        validateCategories(assignments, selected);
+        validateWeightage(selected);
 
         List<EmployeeKpi> snapshots = new ArrayList<>(assignments.size() * cycleKpis.size());
         for (EmployeeAssignment assignment : assignments) {
             assignment.setStatus(AssignmentStatus.SELF_ASSESSMENT_PENDING);
-            for (CycleKpi cycleKpi : cycleKpis) {
+            List<CycleKpi> employeeKpis = cycleKpis.stream()
+                    .filter(cycleKpi -> categoryOf(cycleKpi.getKpi()) == categoryOf(assignment))
+                    .toList();
+            if (employeeKpis.isEmpty()) {
+                throw invalid("Assign at least one KPI for every employee's job category before publishing.");
+            }
+            for (CycleKpi cycleKpi : employeeKpis) {
                 KpiMaster kpi = cycleKpi.getKpi();
                 EmployeeKpi snapshot = new EmployeeKpi();
                 snapshot.setAssignment(assignment);
@@ -480,21 +517,35 @@ public class PerformanceCycleService {
         }
     }
 
-    private static void validateWeightage(List<SelectedKpi> selected) {
-        if (selected.isEmpty()) {
-            return;
+    private static JobCategory profileCategory(Employee employee) {
+        if (employee.getJobCategory() == null) {
+            throw invalid("Set the job category on employee profile " + employee.getEmployeeCode() + " first.");
         }
-        long nulls = selected.stream().filter(choice -> choice.weightage() == null).count();
-        if (nulls == selected.size()) {
-            return;
-        }
-        if (nulls != 0) {
-            throw invalid("KPI weightage must be set for every KPI or for none.");
-        }
+        return employee.getJobCategory();
+    }
 
-        BigDecimal total = BigDecimal.ZERO;
+    private static void validateCategories(List<EmployeeAssignment> assignments, List<SelectedKpi> selected) {
+        Set<JobCategory> required = assignments.stream()
+                .map(row -> profileCategory(row.getEmployee())).collect(Collectors.toSet());
+        Set<JobCategory> configured = selected.stream()
+                .map(choice -> categoryOf(choice.kpi())).collect(Collectors.toSet());
+        if (!required.containsAll(configured)) {
+            throw invalid("Select only KPIs that match the job categories of employees in this cycle.");
+        }
+        required.removeAll(configured);
+        if (!required.isEmpty()) {
+            throw invalid("Open Manage KPIs and add manager and HR KPIs for " + required + ".");
+        }
+    }
+
+    private void validateWeightage(List<SelectedKpi> selected) {
+        Map<JobCategory, Map<KpiType, BigDecimal>> totals = new EnumMap<>(JobCategory.class);
         for (SelectedKpi choice : selected) {
+            JobCategory category = categoryOf(choice.kpi());
             BigDecimal weightage = choice.weightage();
+            if (weightage == null) {
+                throw invalid("Enter a weight for every KPI.");
+            }
             if (weightage.compareTo(BigDecimal.ZERO) <= 0
                     || weightage.compareTo(MAX_WEIGHTAGE) > 0) {
                 throw invalid("KPI weightage must be greater than 0 and at most 100.");
@@ -502,10 +553,19 @@ public class PerformanceCycleService {
             if (weightage.stripTrailingZeros().scale() > 2) {
                 throw invalid("KPI weightage must have at most 2 decimal places.");
             }
-            total = total.add(weightage);
+            KpiType type = choice.kpi().getKpiType() == null
+                    ? KpiType.MANAGER
+                    : choice.kpi().getKpiType();
+            totals.computeIfAbsent(category, ignored -> new EnumMap<>(KpiType.class))
+                    .merge(type, weightage, BigDecimal::add);
         }
-        if (total.compareTo(REQUIRED_TOTAL) != 0) {
-            throw invalid("KPI weightages must total exactly 100.00.");
+        for (var entry : totals.entrySet()) {
+            var weights = entry.getValue();
+            if (weights.getOrDefault(KpiType.MANAGER, BigDecimal.ZERO).compareTo(MANAGER_KPI_WEIGHT_TOTAL) != 0
+                    || weights.getOrDefault(KpiType.HR, BigDecimal.ZERO).compareTo(HR_KPI_WEIGHT_TOTAL) != 0) {
+                throw invalid("For " + entry.getKey()
+                        + ", manager KPI weights must total 75% and HR KPI weights must total 25%.");
+            }
         }
     }
 
@@ -600,6 +660,7 @@ public class PerformanceCycleService {
                 kpi.getName(),
                 kpi.getDescription(),
                 kpi.getCategory(),
+                categoryOf(kpi).name(),
                 kpi.getKpiType() == null ? KpiType.MANAGER.name() : kpi.getKpiType().name(),
                 cycleKpi.getWeightage());
     }
@@ -607,6 +668,12 @@ public class PerformanceCycleService {
     private CycleEmployeeResponse toEmployeeResponse(EmployeeAssignment assignment) {
         Employee employee = assignment.getEmployee();
         Employee manager = assignment.getManager();
+        String jobCategory = categoryOf(assignment).name();
+        if (assignment.getCycle().getStatus() == CycleStatus.DRAFT) {
+            jobCategory = employee.getJobCategory() == null
+                    ? null
+                    : employee.getJobCategory().name();
+        }
         return new CycleEmployeeResponse(
                 assignment.getId(),
                 employee.getId(),
@@ -614,7 +681,16 @@ public class PerformanceCycleService {
                 employee.getFullName(),
                 manager.getId(),
                 manager.getFullName(),
+                jobCategory,
                 assignment.getStatus().name());
+    }
+
+    private static JobCategory categoryOf(KpiMaster kpi) {
+        return kpi.getJobCategory() == null ? JobCategory.OTHER : kpi.getJobCategory();
+    }
+
+    private static JobCategory categoryOf(EmployeeAssignment assignment) {
+        return assignment.getJobCategory() == null ? JobCategory.OTHER : assignment.getJobCategory();
     }
 
     private static OffsetDateTime now() {
@@ -636,6 +712,6 @@ public class PerformanceCycleService {
     private record SelectedKpi(KpiMaster kpi, BigDecimal weightage) {
     }
 
-    private record SelectedEmployee(Employee employee, Employee manager) {
+    private record SelectedEmployee(Employee employee, Employee manager, JobCategory jobCategory) {
     }
 }

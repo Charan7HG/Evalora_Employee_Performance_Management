@@ -25,6 +25,7 @@ vi.mock('../../api/kpiApi.js', () => ({
   getKpis: vi.fn(),
   getKpiById: vi.fn(),
   createKpi: vi.fn(),
+  createKpis: vi.fn(),
   updateKpi: vi.fn(),
   deactivateKpi: vi.fn(),
   reactivateKpi: vi.fn(),
@@ -67,7 +68,7 @@ describe('KPI assessment classification', () => {
     localStorage.clear()
     vi.resetAllMocks()
     kpiApi.getKpis.mockResolvedValue([managerKpi, hrKpi])
-    kpiApi.createKpi.mockResolvedValue({ ...hrKpi, id: 12 })
+    kpiApi.createKpis.mockResolvedValue([{ ...hrKpi, id: 12 }])
     kpiApi.getKpiById.mockImplementation(async (id) => (
       Number(id) === hrKpi.id ? hrKpi : managerKpi
     ))
@@ -90,28 +91,36 @@ describe('KPI assessment classification', () => {
 
   it('creates an HR-assessed KPI with the classification selected in the form', async () => {
     const user = userEvent.setup()
+    kpiApi.getKpis.mockResolvedValueOnce([{ ...managerKpi, defaultWeightage: 75 }])
     renderApp('/hr/kpis/new')
 
-    await user.type(await screen.findByLabelText(/KPI name/), 'Policy compliance')
+    await user.click(await screen.findByRole('button', { name: '+ Add Custom KPI' }))
+    await user.type(screen.getByLabelText(/KPI name/), 'Policy compliance')
     await user.selectOptions(screen.getByLabelText(/Assessment type/), 'HR')
-    await user.click(screen.getByRole('button', { name: 'Create KPI' }))
+    await user.type(screen.getByLabelText(/Default weight/), '25')
+    await user.click(screen.getByRole('button', { name: 'Add to selection' }))
+    await user.click(screen.getByRole('button', { name: 'Create selected KPIs' }))
 
-    await waitFor(() => expect(kpiApi.createKpi).toHaveBeenCalledOnce())
-    expect(kpiApi.createKpi.mock.calls[0][0]).toMatchObject({
+    await waitFor(() => expect(kpiApi.createKpis).toHaveBeenCalledOnce())
+    expect(kpiApi.createKpis.mock.calls[0][0][0]).toMatchObject({
       name: 'Policy compliance',
       kpiType: 'HR',
+      defaultWeightage: 25,
     })
   })
 
   it('defaults a new KPI to the manager-assessed classification', async () => {
     const user = userEvent.setup()
+    kpiApi.getKpis.mockResolvedValueOnce([{ ...hrKpi, jobCategory: 'SOFTWARE_DEVELOPER', defaultWeightage: 25 }])
     renderApp('/hr/kpis/new')
 
-    expect((await screen.findByLabelText(/Assessment type/)).value).toBe('MANAGER')
-    await user.type(screen.getByLabelText(/KPI name/), 'Quality')
-    await user.click(screen.getByRole('button', { name: 'Create KPI' }))
+    await user.selectOptions(await screen.findByLabelText('Job category'), 'SOFTWARE_DEVELOPER')
+    await user.click(await screen.findByRole('button', { name: 'Code Quality' }))
+    expect(screen.getByLabelText('Assessment type').value).toBe('MANAGER')
+    await user.type(screen.getByLabelText('Code Quality weight'), '75')
+    await user.click(screen.getByRole('button', { name: 'Create selected KPIs' }))
 
-    await waitFor(() => expect(kpiApi.createKpi).toHaveBeenCalledOnce())
-    expect(kpiApi.createKpi.mock.calls[0][0].kpiType).toBe('MANAGER')
+    await waitFor(() => expect(kpiApi.createKpis).toHaveBeenCalledOnce())
+    expect(kpiApi.createKpis.mock.calls[0][0][0].kpiType).toBe('MANAGER')
   })
 })
