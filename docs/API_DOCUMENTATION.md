@@ -473,7 +473,9 @@ contains `assignmentId`, `employeeId`, `employeeCode`, `employeeName`,
 
 The detail response adds cycle dates, the HR review deadline,
 `selfSubmittedAt`, `managerSubmittedAt`, `hrFinalizedAt`, `editable`, the
-employee summary and HR KPIs only. Employee self-ratings and HR feedback are included. Legacy manager fields are null. The review is editable only while the
+employee summary and all assigned KPIs. HR can read employee and manager
+ratings and comments in the review and result details. Only HR KPIs can be
+included in HR draft requests. The review is editable only while the
 assignment is `HR_REVIEW_PENDING`.
 
 Drafts use `{ "kpis": [{ "employeeKpiId", "rating", "comment" }] }` and accept

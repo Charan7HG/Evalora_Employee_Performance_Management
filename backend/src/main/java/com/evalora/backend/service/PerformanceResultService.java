@@ -251,9 +251,9 @@ public class PerformanceResultService {
         List<PerformanceResultItemResponse> items = itemRepository
                 .findByResult_IdOrderByEmployeeKpi_IdAsc(result.getId()).stream()
                 .filter(item -> viewer == Role.EMPLOYEE
-                        || (viewer == Role.HR && item.getHrRating() != null)
+                        || viewer == Role.HR
                         || (viewer == Role.MANAGER && item.getHrRating() == null))
-                .map(item -> toItemResponse(item, viewer))
+                .map(PerformanceResultService::toItemResponse)
                 .toList();
         return new PerformanceResultResponse(
                 result.getId(),
@@ -275,15 +275,15 @@ public class PerformanceResultService {
                 items);
     }
 
-    private static PerformanceResultItemResponse toItemResponse(PerformanceResultItem item, Role viewer) {
+    private static PerformanceResultItemResponse toItemResponse(PerformanceResultItem item) {
         return new PerformanceResultItemResponse(
                 item.getEmployeeKpi().getId(),
                 item.getKpiName(),
                 item.getWeightage(),
                 item.getSelfRating(),
                 item.getSelfComment(),
-                viewer == Role.HR ? null : item.getManagerRating(),
-                viewer == Role.HR ? null : item.getManagerComment(),
+                item.getManagerRating(),
+                item.getManagerComment(),
                 item.getHrRating(),
                 item.getHrComment(),
                 item.getFinalScore());

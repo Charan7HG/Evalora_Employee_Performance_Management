@@ -82,9 +82,9 @@ const draftResult = {
       weightage: 40,
       selfRating: 5,
       selfComment: 'Solid work.',
-      managerRating: null,
-      managerComment: null,
-      hrRating: 4,
+      managerRating: 4,
+      managerComment: 'Strong quality.',
+      hrRating: null,
       hrComment: null,
       finalScore: 4,
     },
@@ -272,7 +272,7 @@ describe('HR performance results', () => {
     expect(await screen.findByText('60%')).toBeTruthy()
     expect(screen.getAllByText('Final KPI score')).toHaveLength(2)
     expect(await screen.findByText('Delivered on time.')).toBeTruthy()
-    expect(screen.queryByText('Manager rating')).toBeNull()
+    expect(screen.getByText('Strong quality.')).toBeTruthy()
     expect(await screen.findByText('Consistent delivery.')).toBeTruthy()
     expect(screen.getAllByText('Employee self-rating (reference only)')).toHaveLength(2)
     expect(screen.getByText(/self-ratings are for reference only and do not contribute/i)).toBeTruthy()
@@ -402,11 +402,12 @@ describe('HR performance results', () => {
     expect(screen.queryByRole('button', { name: 'Publish result' })).toBeNull()
   })
 
-  it('shows HR ratings without a placeholder for the other reviewer', async () => {
+  it('shows manager feedback alongside employee feedback on manager KPIs', async () => {
     renderApp('/hr/results/51')
 
     const quality = (await screen.findByText('Quality')).closest('article')
-    expect(within(quality).getByText('HR rating')).toBeTruthy()
-    expect(within(quality).queryByText('Manager rating')).toBeNull()
+    expect(within(quality).getByText('Manager rating')).toBeTruthy()
+    expect(within(quality).getByText('Solid work.')).toBeTruthy()
+    expect(within(quality).queryByText('HR rating')).toBeNull()
   })
 })

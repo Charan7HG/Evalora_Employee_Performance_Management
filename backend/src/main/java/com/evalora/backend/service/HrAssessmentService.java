@@ -506,9 +506,8 @@ public class HrAssessmentService {
     private HrAssessmentResponse toResponse(EmployeeAssignment assignment) {
         PerformanceCycle cycle = assignment.getCycle();
         Employee employee = assignment.getEmployee();
-        List<EmployeeKpi> kpis = orderedKpis(assignment.getId()).stream()
-                .filter(kpi -> kpiTypeOf(kpi) == KpiType.HR)
-                .toList();
+        List<EmployeeKpi> kpis = orderedKpis(assignment.getId());
+        Map<Long, ManagerAssessment> manager = managerByEmployeeKpi(assignment.getId());
         Map<Long, SelfAssessment> self = selfByEmployeeKpi(assignment.getId());
         Map<Long, HrAssessment> hr = savedByEmployeeKpi(assignment.getId());
 
@@ -516,6 +515,7 @@ public class HrAssessmentService {
         for (EmployeeKpi kpi : kpis) {
             SelfAssessment selfRow = self.get(kpi.getId());
             HrAssessment hrRow = hr.get(kpi.getId());
+            ManagerAssessment managerRow = manager.get(kpi.getId());
             items.add(new HrAssessmentKpiResponse(
                     kpi.getId(),
                     kpi.getKpi() == null ? null : kpi.getKpi().getId(),
@@ -526,7 +526,8 @@ public class HrAssessmentService {
                     kpi.getWeightage(),
                     selfRow == null || selfRow.getRating() == null ? null : selfRow.getRating().intValue(),
                     selfRow == null ? null : selfRow.getComment(),
-                    null, null,
+                    managerRow == null || managerRow.getRating() == null ? null : managerRow.getRating().intValue(),
+                    managerRow == null ? null : managerRow.getComment(),
                     hrRow == null || hrRow.getRating() == null ? null : hrRow.getRating().intValue(),
                     hrRow == null ? null : hrRow.getComment()));
         }

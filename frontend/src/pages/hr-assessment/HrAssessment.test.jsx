@@ -208,7 +208,7 @@ describe('HR assessment workflow', () => {
     expect(hrAssessmentApi.getHrAssessmentQueue).not.toHaveBeenCalled()
   })
 
-  it('shows employee and cycle details with self feedback for HR KPIs only', async () => {
+  it('shows employee and cycle details with read-only employee and manager feedback', async () => {
     renderApp('/hr/assessments/31')
 
     expect(await screen.findByText('Eve Employee')).toBeTruthy()
@@ -217,17 +217,21 @@ describe('HR assessment workflow', () => {
     expect(screen.getByText('2026-12-20')).toBeTruthy()
     expect(screen.getByText('Meets agreed deadlines.')).toBeTruthy()
     expect(screen.getByText('Delivered on time.')).toBeTruthy()
-    expect(screen.queryByText('Good delivery.')).toBeNull()
-    expect(screen.queryByText('Consistently strong.')).toBeNull()
+    expect(screen.getByText('Good delivery.')).toBeTruthy()
+    expect(screen.getByText('Consistently strong.')).toBeTruthy()
     expect(screen.getByText('60%')).toBeTruthy()
-    expect(screen.getAllByText('Employee self-rating (reference only)')).toHaveLength(1)
-    expect(screen.queryByText('Manager assessment (read-only)')).toBeNull()
+    expect(screen.getAllByText('Employee self-rating (reference only)')).toHaveLength(2)
+    expect(screen.getByText('Solid work.')).toBeTruthy()
     const rating = screen.getByLabelText('HR rating for Delivery Quality')
     expect(within(rating).getAllByRole('option').map((option) => option.value))
       .toEqual(['', '1', '2', '3', '4', '5'])
     expect(screen.getByLabelText('HR comment for Delivery Quality')).toBeTruthy()
     expect(screen.queryByLabelText('HR rating for Quality')).toBeNull()
-    expect(screen.queryByRole('group', { name: 'Quality' })).toBeNull()
+    const managerKpi = within(screen.getByRole('group', { name: 'Quality' }))
+    expect(managerKpi.getByText('Manager assessment (read-only)')).toBeTruthy()
+    expect(managerKpi.getByText('4')).toBeTruthy()
+    expect(managerKpi.queryByRole('combobox')).toBeNull()
+    expect(managerKpi.queryByRole('textbox')).toBeNull()
   })
 
   it('saves incomplete drafts and preserves ratings/comments', async () => {

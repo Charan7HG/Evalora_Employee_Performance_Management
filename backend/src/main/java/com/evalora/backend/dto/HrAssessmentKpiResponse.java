@@ -2,10 +2,7 @@ package com.evalora.backend.dto;
 
 import java.math.BigDecimal;
 
-/**
- * Frozen HR KPI with employee feedback for context. Only HR supplies a scored
- * rating. Legacy manager fields are null and retained for API compatibility.
- */
+/** HR can read all submitted feedback and rate only HR-assessed KPIs. */
 public record HrAssessmentKpiResponse(
         Long employeeKpiId,
         Long kpiId,

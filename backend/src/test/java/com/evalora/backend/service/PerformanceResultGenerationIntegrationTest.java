@@ -130,6 +130,9 @@ class PerformanceResultGenerationIntegrationTest {
     @Autowired
     private KpiMasterRepository kpiRepository;
 
+    @Autowired
+    private PerformanceResultService resultService;
+
     private User hrUser;
     private Employee manager;
     private Employee employee;
@@ -186,6 +189,12 @@ class PerformanceResultGenerationIntegrationTest {
 
     @Test
     void weightedSubmissionWritesOneHeaderAndOneItemPerKpi() {
+        var review = hrAssessmentService.get(hrUser.getId(), assignmentId).kpis();
+        assertThat(review).hasSize(2);
+        assertThat(review.getFirst().selfComment()).isEqualTo("Self one.");
+        assertThat(review.getFirst().managerRating()).isEqualTo(4);
+        assertThat(review.getFirst().managerComment()).isEqualTo("Manager delivery.");
+        assertThat(review.getLast().selfRating()).isEqualTo(5);
         saveHrDraft(5);
 
         hrAssessmentService.submit(hrUser.getId(), assignmentId);
@@ -193,7 +202,12 @@ class PerformanceResultGenerationIntegrationTest {
         assertThat(resultRepository.count()).isEqualTo(1);
         PerformanceResult result = resultRepository.findByAssignment_Id(assignmentId).orElseThrow();
 
-
+        var visible = resultService.getForHr(hrUser.getId(), result.getId()).items();
+        assertThat(visible).hasSize(2);
+        assertThat(visible.getFirst().managerRating()).isEqualTo((short) 4);
+        assertThat(visible.getFirst().managerComment()).isEqualTo("Manager delivery.");
+        assertThat(visible.getFirst().selfComment()).isEqualTo("Self one.");
+        assertThat(visible.getLast().hrRating()).isEqualTo((short) 5);
         assertThat(result.getOverallScore()).isEqualByComparingTo("4.25");
         assertThat(result.getCalculationMode()).isEqualTo(CalculationMode.WEIGHTED);
         assertThat(result.getGrade()).isEqualTo(PerformanceGrade.EXCELLENT);

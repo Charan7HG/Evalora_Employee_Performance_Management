@@ -176,13 +176,14 @@ function HrAssessmentForm({ assessment, onRefresh }) {
         <span>HR ratings completed: {ratedCount} of {entries.length}</span>
       </div>
       <p className="manager-assessment-reference-note">
-        HR rates only HR KPIs. Employee self-ratings are for reference and carry no weight.
+        Employee and manager feedback is read-only. Rate only HR KPIs.
+        Employee self-ratings do not affect the score.
       </p>
       {entries.length === 0 && (
         <p className="management-empty">No HR KPIs to rate.</p>
       )}
       <div className="manager-assessment-kpis">
-        {assessment.kpis.filter((kpi) => kpi.kpiType === 'HR').map((kpi) => {
+        {assessment.kpis.map((kpi) => {
           const entry = entries.find((item) => item.employeeKpiId === kpi.employeeKpiId)
           return (
             <fieldset aria-label={kpi.name}
@@ -196,7 +197,7 @@ function HrAssessmentForm({ assessment, onRefresh }) {
                 {kpi.category && <div><dt>Category</dt><dd>{kpi.category}</dd></div>}
                 <div>
                   <dt>Assessment</dt>
-                  <dd>HR assessed</dd>
+                  <dd>{kpi.kpiType === 'HR' ? 'HR assessed' : 'Manager assessed'}</dd>
                 </div>
                 <div>
                   <dt>Weightage</dt>
@@ -209,31 +210,40 @@ function HrAssessmentForm({ assessment, onRefresh }) {
                   <p><strong>Rating:</strong> {kpi.selfRating ?? 'Not provided'}</p>
                   <p><strong>Comment:</strong> {kpi.selfComment || 'No comment'}</p>
                 </section>
-                <section aria-label={`HR assessment for ${kpi.name}`}>
-                  <h3>HR assessment</h3>
-                  <label className="manager-assessment-field">
-                    HR rating
-                    <select
-                      aria-label={`HR rating for ${kpi.name}`}
-                      value={entry?.rating || ''}
-                      onChange={(event) => updateEntry(kpi.employeeKpiId, 'rating', event.target.value)}
-                    >
-                      <option value="">Select a rating</option>
-                      {[1, 2, 3, 4, 5].map((rating) => (
-                        <option key={rating} value={rating}>{rating}</option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="manager-assessment-field">
-                    HR comment (optional)
-                    <textarea
-                      aria-label={`HR comment for ${kpi.name}`}
-                      rows="3"
-                      value={entry?.comment || ''}
-                      onChange={(event) => updateEntry(kpi.employeeKpiId, 'comment', event.target.value)}
-                    />
-                  </label>
-                </section>
+                {(kpi.kpiType !== 'HR' || kpi.managerRating != null || kpi.managerComment) && (
+                  <section aria-label={`Manager assessment for ${kpi.name}`}>
+                    <h3>Manager assessment (read-only)</h3>
+                    <p><strong>Rating:</strong> {kpi.managerRating ?? 'Not provided'}</p>
+                    <p><strong>Comment:</strong> {kpi.managerComment || 'No comment'}</p>
+                  </section>
+                )}
+                {entry && (
+                  <section aria-label={`HR assessment for ${kpi.name}`}>
+                    <h3>HR assessment</h3>
+                    <label className="manager-assessment-field">
+                      HR rating
+                      <select
+                        aria-label={`HR rating for ${kpi.name}`}
+                        value={entry?.rating || ''}
+                        onChange={(event) => updateEntry(kpi.employeeKpiId, 'rating', event.target.value)}
+                      >
+                        <option value="">Select a rating</option>
+                        {[1, 2, 3, 4, 5].map((rating) => (
+                          <option key={rating} value={rating}>{rating}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="manager-assessment-field">
+                      HR comment (optional)
+                      <textarea
+                        aria-label={`HR comment for ${kpi.name}`}
+                        rows="3"
+                        value={entry?.comment || ''}
+                        onChange={(event) => updateEntry(kpi.employeeKpiId, 'comment', event.target.value)}
+                      />
+                    </label>
+                  </section>
+                )}
               </div>
             </fieldset>
           )

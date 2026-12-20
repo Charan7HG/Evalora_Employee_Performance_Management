@@ -13,7 +13,8 @@ release and read-only dashboards implemented in Phases 3D–3J.
 3. The assignment moves to `MANAGER_REVIEW_PENDING`. The manager saves and
    submits ratings for manager KPIs only.
 4. The assignment moves to `HR_REVIEW_PENDING`. HR reviews the frozen KPI
-   snapshot and employee self-ratings for HR KPIs, rates those KPIs and submits.
+   snapshots and all submitted employee and manager feedback. HR can rate only
+   HR KPIs. The same read-only feedback remains available in result details.
    The manager group contributes 75% and the HR group contributes 25%.
 5. HR submission calculates the score and grade, writes one result header and
    one item per assigned KPI, sets `hr_finalized_at`, and moves the assignment
