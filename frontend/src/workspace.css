@@ -289,8 +289,10 @@
 .mobile-logo { display: none }
 .dashboard-content :is(input,textarea)::placeholder, .auth-card :is(input,textarea)::placeholder { color: #54697f; font-weight: 450 }
 .dashboard-content :is(input,select,textarea) { font-weight: 450 }
-@media (max-width: 760px) {
+@media (max-width: 960px) {
   .mobile-logo { display: block; width: 108px }
+}
+@media (max-width: 760px) {
   .header-role-label { display: none }
   .dashboard-header { min-height: 62px }
   .dashboard-header .icon-button,.dashboard-header .logout-button { width: 42px; height: 42px }
@@ -392,4 +394,76 @@
 .dashboard-content :is(.self-assessment-kpi,.manager-assessment-kpi) :is(label,textarea,input) {
   min-width: 0;
   max-width: 100%;
+}
+
+/* Keep controls aligned even when a neighbouring field has several lines of help. */
+.dashboard-content :is(input, select, textarea) {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.dashboard-content input[readonly] {
+  color: #466078;
+  background: #f1f6fa;
+  border-color: #ccdbe7;
+}
+.dashboard-content .field-hint {
+  color: #48617a;
+  font-size: .84rem;
+  line-height: 1.5;
+  font-weight: 450;
+  overflow-wrap: anywhere;
+}
+.dashboard-content :is(.staff-form, .kpi-form, .staff-section, .manager-assessment-kpi, .self-assessment-kpi) {
+  min-width: 0;
+}
+:is(.dashboard-content, .auth-card) :is(button, a, input, select, textarea) {
+  scroll-margin-block: 96px 24px;
+}
+.password-field .password-input-wrapper input.password-input { padding-right: 48px }
+.password-field .password-toggle { width: 42px; height: 42px; border-radius: 8px }
+.password-field .password-toggle:hover { color: #006887; background: #e5f6fa }
+.dashboard-content :is(.manager-assessment-kpi,.self-assessment-kpi):focus-within {
+  border-color: #2693ae;
+  box-shadow: 0 0 0 3px #008eae14;
+}
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes workspace-enter {
+    from { opacity: .4; transform: translateY(5px) }
+    to { opacity: 1; transform: none }
+  }
+  .dashboard-content h1, .auth-card h1, .modal-card {
+    animation: workspace-enter .2s ease-out;
+  }
+  .dashboard-nav-link, .statistic-card-link, .dashboard-content button, .staff-table tbody tr {
+    transition: background-color .16s, color .16s, border-color .16s, box-shadow .16s, transform .16s;
+  }
+  .dashboard-content button:enabled:active, .statistic-card-link:active { transform: scale(.98) }
+  @media (hover: hover) {
+    .dashboard-nav-link:not(.dashboard-nav-link-active):hover { transform: translateX(3px) }
+  }
+}
+.dashboard-content .generated-code {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: #eef5fa;
+}
+
+.staff-form .required-label::after {
+  content: " *";
+  color: var(--color-danger);
+}
+@media (max-width: 760px) {
+  .dashboard-content .management-page-heading {
+    flex-flow: row wrap;
+    align-items: center;
+  }
+  .dashboard-content .management-page-heading > .button-link { align-self: center }
+}
+@media (max-width: 680px) {
+  .statistics-grid > .statistic-card:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
 }

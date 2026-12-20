@@ -129,6 +129,10 @@ class ManagerAssessmentConcurrencyIntegrationTest {
         cycleService.configureEmployees(cycleId, new ConfigureCycleEmployeesRequest(List.of(
                 new CycleEmployeeSelectionRequest(employee.getId(), manager.getId()))));
         cycleService.publish(cycleId);
+        // Two manager KPIs exercise partial drafts and atomic multi-row submissions.
+        var snapshots = employeeKpiRepository.findAll();
+        snapshots.forEach(row -> row.setKpiType(KpiType.MANAGER));
+        employeeKpiRepository.saveAllAndFlush(snapshots);
 
         assignmentId = assignmentRepository.findByCycle_IdOrderByEmployee_IdAsc(cycleId).get(0).getId();
         List<EmployeeKpi> kpis = employeeKpiRepository.findByAssignment_IdOrderByIdAsc(assignmentId);

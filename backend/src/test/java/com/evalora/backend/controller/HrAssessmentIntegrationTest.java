@@ -9,8 +9,6 @@ import com.evalora.backend.dto.HrAssessmentKpiResponse;
 import com.evalora.backend.dto.HrAssessmentResponse;
 import com.evalora.backend.dto.HrAssessmentStatusResponse;
 import com.evalora.backend.dto.HrQueueItemResponse;
-import com.evalora.backend.dto.ManagerAssessmentEntryRequest;
-import com.evalora.backend.dto.SaveManagerAssessmentDraftRequest;
 import com.evalora.backend.dto.SaveSelfAssessmentDraftRequest;
 import com.evalora.backend.dto.SelfAssessmentEntryRequest;
 import com.evalora.backend.entity.Employee;
@@ -386,8 +384,8 @@ class HrAssessmentIntegrationTest {
         assertThat(delivery.weightage()).isEqualByComparingTo("60.00");
         assertThat(delivery.selfRating()).isEqualTo(4);
         assertThat(delivery.selfComment()).isEqualTo("Delivered on time.");
-        assertThat(delivery.managerRating()).isEqualTo(4);
-        assertThat(delivery.managerComment()).isEqualTo("Manager review.");
+        assertThat(delivery.managerRating()).isNull();
+        assertThat(delivery.managerComment()).isNull();
         assertThat(delivery.hrRating()).isNull();
         assertThat(delivery.hrComment()).isNull();
 
@@ -395,7 +393,7 @@ class HrAssessmentIntegrationTest {
                 .filter(kpi -> kpi.employeeKpiId().equals(secondEmployeeKpiId))
                 .findFirst().orElseThrow();
         assertThat(quality.selfRating()).isEqualTo(5);
-        assertThat(quality.managerRating()).isEqualTo(4);
+        assertThat(quality.managerRating()).isNull();
         assertThat(quality.weightage()).isEqualByComparingTo("40.00");
 
         // The response must not leak account details or a computed score.
@@ -440,7 +438,7 @@ class HrAssessmentIntegrationTest {
 
         // The other perspectives are untouched.
         assertThat(selfRatingOf(reloaded, firstEmployeeKpiId)).isEqualTo(4);
-        assertThat(managerRatingOf(reloaded, firstEmployeeKpiId)).isEqualTo(4);
+        assertThat(managerRatingOf(reloaded, firstEmployeeKpiId)).isNull();
 
         EmployeeAssignment assignment = assignmentRepository.findById(assignmentId).orElseThrow();
         assertThat(assignment.getStatus()).isEqualTo(AssignmentStatus.HR_REVIEW_PENDING);
@@ -619,7 +617,7 @@ class HrAssessmentIntegrationTest {
         assertThat(cycleRepository.findById(cycleId).orElseThrow().getStatus())
                 .isEqualTo(CycleStatus.PUBLISHED);
         PerformanceResult result = resultRepository.findByAssignment_Id(assignmentId).orElseThrow();
-        assertThat(result.getOverallScore()).isEqualByComparingTo("4.20");
+        assertThat(result.getOverallScore()).isEqualByComparingTo("4.40");
         assertThat(result.getCalculationMode()).isEqualTo(CalculationMode.WEIGHTED);
         assertThat(result.getGrade()).isEqualTo(PerformanceGrade.EXCELLENT);
         assertThat(result.getStatus()).isEqualTo(ResultStatus.DRAFT);
@@ -630,7 +628,7 @@ class HrAssessmentIntegrationTest {
 
         // The employee and manager assessments are exactly as they were.
         // Manager assessments exist for every KPI and remain untouched by HR.
-        assertThat(managerAssessmentRepository.findByEmployeeKpi_Assignment_Id(assignmentId)).hasSize(2);
+        assertThat(managerAssessmentRepository.findByEmployeeKpi_Assignment_Id(assignmentId)).isEmpty();
         SelfAssessment afterSelf =
                 selfAssessmentRepository.findByEmployeeKpi_Id(firstEmployeeKpiId).orElseThrow();
         assertThat(afterSelf.getRating()).isEqualTo(beforeSelf.getRating());
@@ -712,7 +710,7 @@ class HrAssessmentIntegrationTest {
         assertThat(items).hasSize(2);
         assertThat(items).allSatisfy(item -> {
             assertThat(item.getHrRating()).isNotNull();
-            assertThat(item.getManagerRating()).isEqualTo((short) 4);
+            assertThat(item.getManagerRating()).isNull();
             assertThat(item.getFinalScore()).isBetween(
                     new BigDecimal("1.00"), new BigDecimal("5.00"));
         });
@@ -835,12 +833,6 @@ class HrAssessmentIntegrationTest {
     }
 
     private void submitManagerAssessment(Employee reviewer, Long id) {
-        List<ManagerAssessmentEntryRequest> ratings = employeeKpiRepository
-                .findByAssignment_IdOrderByIdAsc(id).stream()
-                .map(kpi -> new ManagerAssessmentEntryRequest(kpi.getId(), new BigDecimal("4"), "Manager review."))
-                .toList();
-        managerAssessmentService.saveDraft(reviewer.getUser().getId(), id,
-                new SaveManagerAssessmentDraftRequest(ratings));
         managerAssessmentService.submit(reviewer.getUser().getId(), id);
     }
 

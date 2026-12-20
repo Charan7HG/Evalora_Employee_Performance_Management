@@ -200,7 +200,7 @@ The backend loads the repository-root `.env` through
 | `EVALORA_SMTP_PORT` | Gmail / `gmail` profile | SMTP port; defaults to `587` (STARTTLS). Alias: `SMTP_PORT`. |
 | `EVALORA_SMTP_USERNAME` | Gmail / `gmail` profile | SMTP login that sends notifications. Alias: `SMTP_USERNAME`. |
 | `EVALORA_SMTP_PASSWORD` | Gmail / `gmail` profile | Gmail App Password or Brevo SMTP key. Never the account password. Alias: `SMTP_PASSWORD`. |
-| `BREVO_API_KEY` | Only for `prod` without `gmail` | Legacy Brevo HTTP API key. Kept for deployments that remove the `gmail` profile. |
+| `BREVO_API_KEY` | Only for `prod` without `gmail` | Brevo HTTPS API key for Render Free. Set `SPRING_PROFILES_ACTIVE=prod` and use a verified sender. |
 | `EVALORA_MAIL_FROM_ADDRESS` | Yes (when email enabled) | Sender email address. For Gmail it must match the authenticated account; for Brevo it must be a verified sender. Aliases: `MAIL_FROM_ADDRESS`, `SMTP_FROM`. |
 | `EVALORA_MAIL_FROM_NAME` | No | Sender display name; defaults to `Evalora`. |
 | `EVALORA_PRODUCTION_HR_EMAIL` | Prod only | Optional recovery bootstrap HR email; only creates the first HR account when none exists. |
@@ -388,7 +388,7 @@ manifests for the Evalora 2.0 stack: `render.yaml` (Spring Boot Docker Web Servi
 (Vite static SPA with route rewrites). The Spring Boot backend must run as a Render Web Service, not as a Vercel
 serverless function.
 
-- [`docs/DEPLOYMENT_VERCEL_RENDER_NEON.md`](docs/DEPLOYMENT_VERCEL_RENDER_NEON.md): step-by-step Vercel + Render + Neon + Brevo SMTP deployment.
+- [`docs/DEPLOYMENT_VERCEL_RENDER_NEON.md`](docs/DEPLOYMENT_VERCEL_RENDER_NEON.md): step-by-step Vercel + Render + Neon + Brevo HTTPS API deployment.
 - [`docs/DEPLOYMENT_CONFIGURATION.md`](docs/DEPLOYMENT_CONFIGURATION.md): environment variable contract and Docker/Jenkins/Render requirements.
 
 ---
@@ -418,7 +418,7 @@ serverless function.
 | [`docs/SETUP_GUIDE.md`](docs/SETUP_GUIDE.md) | Detailed local setup, migrations, profiles, troubleshooting, and workflow walkthroughs |
 | [`docs/API_DOCUMENTATION.md`](docs/API_DOCUMENTATION.md) | Endpoint reference |
 | [`docs/DEPLOYMENT_CONFIGURATION.md`](docs/DEPLOYMENT_CONFIGURATION.md) | Environment variables and Docker/Jenkins/Render requirements |
-| [`docs/DEPLOYMENT_VERCEL_RENDER_NEON.md`](docs/DEPLOYMENT_VERCEL_RENDER_NEON.md) | Vercel frontend, Render backend, new Neon PostgreSQL, and Brevo SMTP deployment guide |
+| [`docs/DEPLOYMENT_VERCEL_RENDER_NEON.md`](docs/DEPLOYMENT_VERCEL_RENDER_NEON.md) | Vercel frontend, Render backend, new Neon PostgreSQL, and Brevo HTTPS API deployment guide |
 | [`docs/DATABASE_DESIGN.md`](docs/DATABASE_DESIGN.md) | Schema and data model |
 | [`docs/ER_DIAGRAM.md`](docs/ER_DIAGRAM.md) | Entity-relationship diagram |
 | [`docs/SECURITY_DESIGN.md`](docs/SECURITY_DESIGN.md) | Authentication and authorization design |

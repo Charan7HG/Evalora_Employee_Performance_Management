@@ -49,7 +49,7 @@ import java.util.Set;
 
 /**
  * HR-side review of an assignment whose employee and manager have both
- * submitted: the pending queue, the three-way review screen, draft ratings and
+ * submitted: the pending queue, the HR review screen, draft ratings and
  * the one-way finalization.
  *
  * <p>Authorization is role-based only - HR reviews every eligible employee, so
@@ -72,8 +72,7 @@ import java.util.Set;
  * plus one item per assigned KPI - all in the same transaction. The result is
  * calculated from two independent categories: manager-assessed KPIs are scored
  * from the manager rating and contribute 75 %; HR-assessed KPIs are scored from
- * the average of the manager and HR ratings, {@code (manager + HR) / 2}, and
- * contribute 25 %. The employee self-rating is copied for context but never
+ * HR's ratings alone and contribute 25 %. The employee self-rating is copied for context but never
  * scored. The result stays unpublished ({@code published_at} is null) and the
  * employee and manager assessment rows are never modified.</p>
  */
@@ -228,12 +227,8 @@ public class HrAssessmentService {
     /**
      * Finalizes HR's assessment and generates the official result.
      *
-     * <p>Every assigned KPI must have a manager rating from 1 to 5 and every
-     * HR-assessed KPI must also have an HR rating from 1 to 5; a missing
-     * rating is rejected, never treated as zero. Manager-assessed KPIs are
-     * averaged from the manager ratings. Each HR-assessed KPI is first reduced
-     * to {@code (managerRating + hrRating) / 2}, then those combined ratings
-     * are averaged with the same weighted/unweighted rules. The overall score
+     * Each KPI requires a rating from its designated reviewer only.
+     * Self-ratings are reference material. The overall score
      * is {@code manager * 0.75 + hr * 0.25}; a cycle with only one category is
      * scored from that category alone. The KPI weights are validated again
      * here, even though cycle configuration already rejects invalid totals.
@@ -275,33 +270,26 @@ public class HrAssessmentService {
             ManagerAssessment managerRow = manager.get(kpi.getId());
             HrAssessment hrRow = saved.get(kpi.getId());
 
-            // Every KPI, including an HR-assessed one, needs the manager rating
-            // the manager supplied during manager review. A missing rating is
-            // rejected instead of being treated as zero.
-            if (managerRow == null || managerRow.getRating() == null
-                    || !isValidRating(managerRow.getRating())) {
-                throw conflict(
-                        "Every assigned KPI must have a manager rating from 1 to 5 before submitting.");
-            }
-
             if (kpiType == KpiType.MANAGER) {
+                if (managerRow == null || managerRow.getRating() == null
+                        || !isValidRating(managerRow.getRating())) {
+                    throw conflict("Every manager-assessed KPI must have a manager rating from 1 to 5 before submitting.");
+                }
                 managerRatings.add(BigDecimal.valueOf(managerRow.getRating()));
                 managerWeights.add(kpi.getWeightage());
                 finalScoresByKpi.put(kpi.getId(), PerformanceScoreCalculator.kpiScore(
                         kpiType, managerRow.getRating(), null));
             } else {
-                // An HR KPI also needs HR's own rating. Its combined score is
-                // the average of the manager and HR ratings.
                 if (hrRow == null || hrRow.getRating() == null
                         || !isValidRating(hrRow.getRating())) {
                     throw conflict(
                             "Every HR-assessed KPI must have an HR rating from 1 to 5 before submitting.");
                 }
-                BigDecimal combined = PerformanceScoreCalculator.kpiScore(
-                        kpiType, managerRow.getRating(), hrRow.getRating());
-                hrRatings.add(combined);
+                BigDecimal hrScore = PerformanceScoreCalculator.kpiScore(
+                        kpiType, null, hrRow.getRating());
+                hrRatings.add(hrScore);
                 hrWeights.add(kpi.getWeightage());
-                finalScoresByKpi.put(kpi.getId(), combined);
+                finalScoresByKpi.put(kpi.getId(), hrScore);
             }
         }
 
@@ -346,11 +334,7 @@ public class HrAssessmentService {
     }
 
     /**
-     * Copies the frozen KPI values and the three ratings into the permanent
-     * breakdown. Self rating and comment are stored for context only; the
-     * final score was calculated from manager and HR ratings alone. The
-     * manager rating and comment are retained for every KPI, including an
-     * HR-assessed KPI, because they are half of that KPI's combined score.
+     * Freeze only the designated reviewer rating and keep self feedback for context.
      */
     private void persistResultItems(PerformanceResult result,
                                     List<EmployeeKpi> kpis,
@@ -361,7 +345,7 @@ public class HrAssessmentService {
         List<PerformanceResultItem> items = new ArrayList<>(kpis.size());
         for (EmployeeKpi kpi : kpis) {
             SelfAssessment selfRow = self.get(kpi.getId());
-            ManagerAssessment managerRow = manager.get(kpi.getId());
+            ManagerAssessment managerRow = kpiTypeOf(kpi) == KpiType.MANAGER ? manager.get(kpi.getId()) : null;
             HrAssessment hrRow = hr.get(kpi.getId());
             boolean hrAssessed = kpiTypeOf(kpi) == KpiType.HR;
 
@@ -522,15 +506,15 @@ public class HrAssessmentService {
     private HrAssessmentResponse toResponse(EmployeeAssignment assignment) {
         PerformanceCycle cycle = assignment.getCycle();
         Employee employee = assignment.getEmployee();
-        List<EmployeeKpi> kpis = orderedKpis(assignment.getId());
+        List<EmployeeKpi> kpis = orderedKpis(assignment.getId()).stream()
+                .filter(kpi -> kpiTypeOf(kpi) == KpiType.HR)
+                .toList();
         Map<Long, SelfAssessment> self = selfByEmployeeKpi(assignment.getId());
-        Map<Long, ManagerAssessment> manager = managerByEmployeeKpi(assignment.getId());
         Map<Long, HrAssessment> hr = savedByEmployeeKpi(assignment.getId());
 
         List<HrAssessmentKpiResponse> items = new ArrayList<>(kpis.size());
         for (EmployeeKpi kpi : kpis) {
             SelfAssessment selfRow = self.get(kpi.getId());
-            ManagerAssessment managerRow = manager.get(kpi.getId());
             HrAssessment hrRow = hr.get(kpi.getId());
             items.add(new HrAssessmentKpiResponse(
                     kpi.getId(),
@@ -542,9 +526,7 @@ public class HrAssessmentService {
                     kpi.getWeightage(),
                     selfRow == null || selfRow.getRating() == null ? null : selfRow.getRating().intValue(),
                     selfRow == null ? null : selfRow.getComment(),
-                    managerRow == null || managerRow.getRating() == null
-                            ? null : managerRow.getRating().intValue(),
-                    managerRow == null ? null : managerRow.getComment(),
+                    null, null,
                     hrRow == null || hrRow.getRating() == null ? null : hrRow.getRating().intValue(),
                     hrRow == null ? null : hrRow.getComment()));
         }

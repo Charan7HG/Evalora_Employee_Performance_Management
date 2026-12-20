@@ -25,10 +25,7 @@ import java.util.List;
  *   <li>{@link KpiType#MANAGER} KPIs are rated by the reviewing manager. Their
  *       category score is the weighted (or equal) mean of those ratings and
  *       contributes 75 % of the overall score.</li>
- *   <li>{@link KpiType#HR} KPIs are rated by both the manager and HR. Each HR
- *       KPI's combined rating is {@code (managerRating + hrRating) / 2}; their
- *       category score is the weighted (or equal) mean of those combined
- *       ratings and contributes 25 %.</li>
+ *   <li>{@link KpiType#HR} KPIs use HR ratings alone and contribute 25 %.</li>
  * </ul>
  *
  * <p>The overall score is therefore {@code managerCategory * 0.75 +
@@ -66,22 +63,14 @@ final class PerformanceScoreCalculator {
      * The score of a single KPI.
      *
      * <p>A {@link KpiType#MANAGER} KPI is scored from the manager rating alone.
-     * An {@link KpiType#HR} KPI is scored from the average of the manager and
-     * HR ratings, {@code (managerRating + hrRating) / 2}, because both
-     * assessors rate every HR KPI. A missing required rating is rejected
-     * instead of being treated as zero.</p>
+     * An HR KPI uses only the HR rating, even for older drafts.</p>
      */
     static BigDecimal kpiScore(KpiType kpiType, Short managerRating, Short hrRating) {
         if (kpiType == KpiType.HR) {
-            if (managerRating == null) {
-                throw conflict("Every HR-assessed KPI must have a manager rating before scoring.");
-            }
             if (hrRating == null) {
                 throw conflict("Every HR-assessed KPI must have an HR rating before scoring.");
             }
-            BigDecimal combined = BigDecimal.valueOf(managerRating)
-                    .add(BigDecimal.valueOf(hrRating));
-            return combined.divide(BigDecimal.valueOf(2), 2, RoundingMode.HALF_UP);
+            return BigDecimal.valueOf(hrRating).setScale(2, RoundingMode.UNNECESSARY);
         }
         if (managerRating == null) {
             throw conflict("Every manager-assessed KPI must have a manager rating before scoring.");

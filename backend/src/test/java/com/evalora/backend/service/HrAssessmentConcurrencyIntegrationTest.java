@@ -7,8 +7,6 @@ import com.evalora.backend.dto.CycleKpiSelectionRequest;
 import com.evalora.backend.dto.HrAssessmentEntryRequest;
 import com.evalora.backend.dto.HrAssessmentResponse;
 import com.evalora.backend.dto.HrAssessmentStatusResponse;
-import com.evalora.backend.dto.ManagerAssessmentEntryRequest;
-import com.evalora.backend.dto.SaveManagerAssessmentDraftRequest;
 import com.evalora.backend.dto.SaveHrAssessmentDraftRequest;
 import com.evalora.backend.dto.SaveSelfAssessmentDraftRequest;
 import com.evalora.backend.dto.SelfAssessmentEntryRequest;
@@ -172,10 +170,6 @@ class HrAssessmentConcurrencyIntegrationTest {
                         new SelfAssessmentEntryRequest(secondEmployeeKpiId, new BigDecimal("5"), "Self two."))));
         selfAssessmentService.submit(employee.getUser().getId(), assignmentId);
 
-        managerAssessmentService.saveDraft(manager.getUser().getId(), assignmentId,
-                new SaveManagerAssessmentDraftRequest(List.of(
-                        new ManagerAssessmentEntryRequest(firstEmployeeKpiId, new BigDecimal("4"), "Manager one."),
-                        new ManagerAssessmentEntryRequest(secondEmployeeKpiId, new BigDecimal("4"), "Manager two."))));
         managerAssessmentService.submit(manager.getUser().getId(), assignmentId);
     }
 
@@ -220,7 +214,7 @@ class HrAssessmentConcurrencyIntegrationTest {
 
             assertThat(resultRepository.count()).isEqualTo(1);
             PerformanceResult result = resultRepository.findByAssignment_Id(assignmentId).orElseThrow();
-            assertThat(result.getOverallScore()).isEqualByComparingTo("4.20");
+            assertThat(result.getOverallScore()).isEqualByComparingTo("4.40");
             assertThat(result.getCalculationMode()).isEqualTo(CalculationMode.WEIGHTED);
             assertThat(result.getGrade()).isEqualTo(PerformanceGrade.EXCELLENT);
             assertThat(result.getStatus()).isEqualTo(ResultStatus.DRAFT);

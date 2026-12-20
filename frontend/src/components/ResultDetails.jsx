@@ -114,16 +114,16 @@ export default function ResultDetails({ result }) {
                   rating={item.selfRating}
                   comment={item.selfComment}
                 />
-                <Rating
+                {item.managerRating != null && <Rating
                   label="Manager rating"
                   rating={item.managerRating}
                   comment={item.managerComment}
-                />
-                <Rating
+                />}
+                {item.hrRating != null && <Rating
                   label="HR rating"
                   rating={item.hrRating}
                   comment={item.hrComment}
-                />
+                />}
               </div>
             </article>
           ))}

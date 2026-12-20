@@ -3,13 +3,12 @@
 ## Assessment groups
 
 The backend calculates scores in `PerformanceScoreCalculator` from the KPI snapshots frozen at publication.
-Self-ratings and comments provide context and carry no weight. Managers rate all KPIs. HR also rates the
-HR-assessed ones.
+Self-ratings and comments provide context and carry no weight. Managers rate only manager KPIs. HR rates only HR KPIs.
 
 | Group | Score for each KPI | Share of overall score |
 | --- | --- | --- |
 | Manager | Manager rating | 75% |
-| HR | Arithmetic mean of manager and HR ratings | 25% |
+| HR | HR rating | 25% |
 
 ## Calculation
 
@@ -19,8 +18,8 @@ weights, divided by the group's weight total. It uses decimal arithmetic and rou
 decimal places. The overall score is the manager group mean multiplied by 0.75 plus the HR group mean
 multiplied by 0.25, rounded to two decimal places with `HALF_UP`.
 
-For example, a manager KPI rated 4 scores 4.00. An HR KPI rated 4 by the manager and 5 by HR scores 4.50.
-With one KPI in each group, the overall score is 4.125, which rounds to **4.13**.
+For example, a manager KPI rated 4 scores 4.00. An HR KPI rated 5 by HR scores 5.00.
+With one KPI in each group, the overall score is **4.25**.
 
 Historical snapshots with all weights absent use the arithmetic mean within each group. When only one group
 exists in a historical review, its mean supplies the entire score. These compatibility rules do not allow HR

@@ -38,7 +38,7 @@ are enforced by the database rather than by Java code.
 | 7 | `employee_assignments` | one employee in one cycle | Reviewing manager, workflow status |
 | 8 | `employee_kpis` | one KPI of one assignment | Frozen KPI copy + weight |
 | 9 | `self_assessments` | one self rating | Employee's own rating and comment |
-| 10 | `manager_assessments` | one manager rating | every KPI |
+| 10 | `manager_assessments` | one manager rating | manager KPIs |
 | 11 | `hr_assessments` | one HR rating | HR-assessed KPIs |
 | 12 | `performance_results` | one official result | Overall score, grade, publication |
 | 13 | `performance_result_items` | one KPI inside a result | Permanent per-KPI breakdown |
@@ -398,7 +398,7 @@ and the validate-then-write transaction are what make "one row per KPI" hold und
 | `comment` | `TEXT` | yes | |
 | `created_at` / `updated_at` | `TIMESTAMPTZ` | no | |
 
-Managers rate every KPI. `ck_manager_rating` allows `NULL` for drafts and 1–5 otherwise; submission requires a value
+Managers rate only manager KPIs. `ck_manager_rating` allows `NULL` for drafts and 1–5 otherwise; submission requires a value
 (checked by the service before the status changes).
 
 Phase 3F writes this table through an upsert keyed on `employee_kpi_id`: a draft inserts a row or updates the
@@ -432,7 +432,7 @@ are untouched.
 
 - One row per `employee_kpi_id` while HR is drafting; `uq_hr_assessment` prevents duplicates. The service also
   upserts by that key, so repeated saves update the same row.
-- `rating` is nullable during drafting and required for every assigned KPI at submission. `ck_hr_rating` (1-5 or
+- `rating` is nullable during drafting and required for every HR KPI at submission. `ck_hr_rating` (1-5 or
   null) remains the database guard; the application additionally rejects non-integral values before writing.
 - `comment` is optional; trimmed and blank values are stored as `NULL`.
 - `hr_id` records the HR user from the authenticated principal. Because HR can edit an existing row, it reflects the
@@ -440,7 +440,7 @@ are untouched.
 - Submission writes `employee_assignments.hr_finalized_at` and moves status to `COMPLETED` in the same transaction
   as result generation, satisfying the existing `ck_assignment_timestamps` rule that `COMPLETED` requires
   `hr_finalized_at` and forbids `results_published_at`.
-- The manager group contributes 75% and the dual-rated HR group contributes 25%. The HR rows themselves are never recalculated or modified after submission.
+- The manager group contributes 75% and the HR group contributes 25%. The HR rows themselves are never recalculated or modified after submission.
 
 ---
 
@@ -514,7 +514,7 @@ Phase 3H writes this table exactly as migrated; no column was added or changed.
 | `manager_comment` | `TEXT` | yes | |
 | `hr_rating` | `SMALLINT` | no | Frozen copy |
 | `hr_comment` | `TEXT` | yes | |
-| `final_score` | `NUMERIC(4,2)` | no | Manager rating or mean of both ratings for HR KPIs |
+| `final_score` | `NUMERIC(4,2)` | no | Designated reviewer rating |
 | `created_at` / `updated_at` | `TIMESTAMPTZ` | no | |
 
 `uq_result_item (result_id, employee_kpi_id)`. `ck_result_item_stage_rating` requires at least one of
@@ -540,7 +540,7 @@ header and the assignment status change.
   every item carries its frozen weight; in average mode `weightage` is `NULL`.
 - `manager_rating`, `hr_rating`, their comments, and `self_rating` / `self_comment` are copied from the assessment
   rows. Self fields are context only: `final_score` is calculated from manager and HR ratings alone.
-- Manager KPIs use the manager rating. HR KPIs use the mean of both reviewers' ratings.
+- Manager KPIs use the manager rating. HR KPIs use only the HR rating.
   See [scoring logic](SCORING_LOGIC.md) for group weights, historical reviews and rounding.
 
 - `uq_result_item (result_id, employee_kpi_id)` prevents a duplicate breakdown row. Items are written once; a later

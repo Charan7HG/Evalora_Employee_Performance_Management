@@ -380,7 +380,7 @@ function KpiEditor({ id, kpi, existingKpis, initialJobCategory, initialKpiType }
         {isEditing ? (
           <div className="kpi-form-fields">
             <label>
-              KPI name <span aria-hidden="true">*</span>
+              <span>KPI name <span className="required-mark" aria-hidden="true">*</span></span>
               <input
                 name="name"
                 value={form.name}
@@ -505,7 +505,7 @@ function KpiEditor({ id, kpi, existingKpis, initialJobCategory, initialKpiType }
                 <p>This KPI will be added to {getJobCategoryLabel(form.jobCategory)}.</p>
                 <div className="kpi-form-fields">
                   <label>
-                    KPI name <span aria-hidden="true">*</span>
+                    <span>KPI name <span className="required-mark" aria-hidden="true">*</span></span>
                     <input
                       name="name"
                       value={customKpi.name}
@@ -543,7 +543,7 @@ function KpiEditor({ id, kpi, existingKpis, initialJobCategory, initialKpiType }
                     </select>
                   </label>
                   <label>
-                    Default weight (%) <span aria-hidden="true">*</span>
+                    <span>Default weight (%) <span className="required-mark" aria-hidden="true">*</span></span>
                     <input
                       name="defaultWeightage"
                       type="number"
@@ -634,7 +634,7 @@ function KpiEditor({ id, kpi, existingKpis, initialJobCategory, initialKpiType }
 function AssessmentTypeNotice() {
   return (
     <span className="assessment-type-info" role="note">
-      Managers rate every assigned KPI. HR also rates HR-assessed KPIs. Manager
+      Managers and HR each rate only their own KPIs. Manager
       KPIs make up 75% of the final score, and HR KPIs make up 25%. Employee
       self-ratings are not scored.
     </span>

@@ -111,8 +111,8 @@ export default function ForgotPasswordPage() {
         <section className="auth-card" aria-labelledby="forgot-email-title">
           <div className="evalora-logo" role="img" aria-label="Evalora" />
           <p className="eyebrow">ACCOUNT RECOVERY</p>
-          <h1 id="forgot-email-title">Send OTP Email</h1>
-          <p className="intro">Enter your email address to receive a 6-digit OTP.</p>
+          <h1 id="forgot-email-title">Reset your password</h1>
+          <p className="intro">Enter your account email to receive a six-digit one-time password (OTP).</p>
 
           {errorMessage && (
             <div className="form-message" role="alert">{errorMessage}</div>
@@ -199,7 +199,7 @@ export default function ForgotPasswordPage() {
         <section className="auth-card" aria-labelledby="forgot-reset-title">
           <div className="evalora-logo" role="img" aria-label="Evalora" />
           <p className="eyebrow">ACCOUNT RECOVERY</p>
-          <h1 id="forgot-reset-title">Set New Password</h1>
+          <h1 id="forgot-reset-title">Set a new password</h1>
           <p className="intro">Enter and confirm your new password.</p>
 
           {errorMessage && (

@@ -5,8 +5,6 @@ import com.evalora.backend.dto.ConfigureCycleKpisRequest;
 import com.evalora.backend.dto.CycleEmployeeSelectionRequest;
 import com.evalora.backend.dto.CycleKpiSelectionRequest;
 import com.evalora.backend.dto.HrAssessmentEntryRequest;
-import com.evalora.backend.dto.ManagerAssessmentEntryRequest;
-import com.evalora.backend.dto.SaveManagerAssessmentDraftRequest;
 import com.evalora.backend.dto.SaveHrAssessmentDraftRequest;
 import com.evalora.backend.dto.SaveSelfAssessmentDraftRequest;
 import com.evalora.backend.dto.SelfAssessmentEntryRequest;
@@ -221,7 +219,7 @@ class PerformanceResultPublicationIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("PUBLISHED"))
                 .andExpect(jsonPath("$.publishedAt").isNotEmpty())
-                .andExpect(jsonPath("$.overallScore").value(4.30))
+                .andExpect(jsonPath("$.overallScore").value(4.60))
                 .andReturn();
 
         assertThat(response.getResponse().getContentAsString()).contains("\"resultId\"");
@@ -422,7 +420,7 @@ class PerformanceResultPublicationIntegrationTest {
                 .andExpect(jsonPath("$[0].items[0].kpiName").value("Delivery Quality"));
         mockMvc.perform(withToken(get("/api/employee/results/{id}", result.getId()), employeeToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.overallScore").value(4.30))
+                .andExpect(jsonPath("$.overallScore").value(4.60))
                 .andExpect(jsonPath("$.status").value("PUBLISHED"));
         mockMvc.perform(withToken(get("/api/employee/results/{id}", result.getId()), secondEmployeeToken))
                 .andExpect(status().isNotFound());
@@ -478,9 +476,11 @@ class PerformanceResultPublicationIntegrationTest {
         mockMvc.perform(withToken(get("/api/manager/results"), originalManagerToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].items").isEmpty())
                 .andExpect(jsonPath("$[0].employee.employeeCode").value("EMP-PUB-1"));
         mockMvc.perform(withToken(get("/api/manager/results/{id}", result.getId()), originalManagerToken))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items").isEmpty())
                 .andExpect(jsonPath("$.resultId").value(result.getId()));
         mockMvc.perform(withToken(get("/api/manager/results/{id}", result.getId()), newManagerToken))
                 .andExpect(status().isNotFound());
@@ -670,10 +670,6 @@ class PerformanceResultPublicationIntegrationTest {
                         new SelfAssessmentEntryRequest(firstKpiId, new BigDecimal("4"), "Self one."),
                         new SelfAssessmentEntryRequest(secondKpiId, new BigDecimal("5"), "Self two."))));
         selfAssessmentService.submit(target.getUser().getId(), targetAssignmentId);
-        managerAssessmentService.saveDraft(originalManager.getUser().getId(), targetAssignmentId,
-                new SaveManagerAssessmentDraftRequest(List.of(
-                        new ManagerAssessmentEntryRequest(firstKpiId, new BigDecimal("4"), "Manager one."),
-                        new ManagerAssessmentEntryRequest(secondKpiId, new BigDecimal("4"), "Manager two."))));
         managerAssessmentService.submit(originalManager.getUser().getId(), targetAssignmentId);
     }
 

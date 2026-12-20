@@ -53,7 +53,7 @@ public class PerformanceResultItem extends CompanyRecord {
     @Column(name = "self_comment", columnDefinition = "text")
     private String selfComment;
 
-    /** The manager rating, kept for every KPI including HR-assessed ones. */
+    /** Manager rating for manager KPIs. Historical dual-rated results retain both ratings. */
     @Column(name = "manager_rating")
     private Short managerRating;
 
@@ -69,7 +69,7 @@ public class PerformanceResultItem extends CompanyRecord {
 
     /**
      * Manager KPI: the manager rating.
-     * HR KPI: {@code (managerRating + hrRating) / 2}.
+     * HR KPI: the HR rating. Existing results keep their original scores.
      */
     @Column(name = "final_score", nullable = false, precision = 4, scale = 2)
     private BigDecimal finalScore;

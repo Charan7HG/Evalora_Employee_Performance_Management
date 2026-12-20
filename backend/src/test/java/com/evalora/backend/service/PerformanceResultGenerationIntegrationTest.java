@@ -192,9 +192,9 @@ class PerformanceResultGenerationIntegrationTest {
 
         assertThat(resultRepository.count()).isEqualTo(1);
         PerformanceResult result = resultRepository.findByAssignment_Id(assignmentId).orElseThrow();
-        // Manager category 4.00; HR KPI combines manager 4 and HR 5 = 4.50.
-        // Final = 4.00 * 0.75 + 4.50 * 0.25 = 4.125, rounded to 4.13.
-        assertThat(result.getOverallScore()).isEqualByComparingTo("4.13");
+
+
+        assertThat(result.getOverallScore()).isEqualByComparingTo("4.25");
         assertThat(result.getCalculationMode()).isEqualTo(CalculationMode.WEIGHTED);
         assertThat(result.getGrade()).isEqualTo(PerformanceGrade.EXCELLENT);
         assertThat(result.getStatus()).isEqualTo(ResultStatus.DRAFT);
@@ -217,9 +217,9 @@ class PerformanceResultGenerationIntegrationTest {
         PerformanceResultItem second = items.get(secondEmployeeKpiId);
         assertThat(second.getKpiName()).isEqualTo("Quality");
         assertThat(second.getWeightage()).isEqualByComparingTo("25.00");
-        assertThat(second.getManagerRating()).isEqualTo((short) 4);
+        assertThat(second.getManagerRating()).isNull();
         assertThat(second.getHrRating()).isEqualTo((short) 5);
-        assertThat(second.getFinalScore()).isEqualByComparingTo("4.50");
+        assertThat(second.getFinalScore()).isEqualByComparingTo("5.00");
         assertThat(second.getSelfRating()).isEqualTo((short) 5);
 
         EmployeeAssignment assignment = assignmentRepository.findById(assignmentId).orElseThrow();
@@ -239,8 +239,8 @@ class PerformanceResultGenerationIntegrationTest {
 
         PerformanceResult result = resultRepository.findByAssignment_Id(assignmentId).orElseThrow();
         assertThat(result.getCalculationMode()).isEqualTo(CalculationMode.AVERAGE);
-        // HR KPI combines manager 4 and HR 5 = 4.50; final is rounded to 4.13.
-        assertThat(result.getOverallScore()).isEqualByComparingTo("4.13");
+
+        assertThat(result.getOverallScore()).isEqualByComparingTo("4.25");
         assertThat(result.getGrade()).isEqualTo(PerformanceGrade.EXCELLENT);
         assertThat(result.getStatus()).isEqualTo(ResultStatus.DRAFT);
 
@@ -248,7 +248,7 @@ class PerformanceResultGenerationIntegrationTest {
         assertThat(items.get(firstEmployeeKpiId).getWeightage()).isNull();
         assertThat(items.get(secondEmployeeKpiId).getWeightage()).isNull();
         assertThat(items.get(firstEmployeeKpiId).getFinalScore()).isEqualByComparingTo("4.00");
-        assertThat(items.get(secondEmployeeKpiId).getFinalScore()).isEqualByComparingTo("4.50");
+        assertThat(items.get(secondEmployeeKpiId).getFinalScore()).isEqualByComparingTo("5.00");
     }
 
     @Test
@@ -293,16 +293,16 @@ class PerformanceResultGenerationIntegrationTest {
         hrAssessmentService.submit(hrUser.getId(), assignmentId);
 
         PerformanceResult result = resultRepository.findByAssignment_Id(assignmentId).orElseThrow();
-        // HR ratings combine with manager 4: weighted category=(4*60+4.5*40)/100=4.20.
+
         // There is no manager category, so the overall score is that category.
         assertThat(result.getCalculationMode()).isEqualTo(CalculationMode.WEIGHTED);
-        assertThat(result.getOverallScore()).isEqualByComparingTo("4.20");
+        assertThat(result.getOverallScore()).isEqualByComparingTo("4.40");
         assertThat(result.getGrade()).isEqualTo(PerformanceGrade.EXCELLENT);
 
         Map<Long, PerformanceResultItem> items = itemsByKpi(result);
         assertThat(items.get(firstEmployeeKpiId).getHrRating()).isEqualTo((short) 4);
-        assertThat(items.get(firstEmployeeKpiId).getManagerRating()).isEqualTo((short) 4);
-        assertThat(items.get(secondEmployeeKpiId).getManagerRating()).isEqualTo((short) 4);
+        assertThat(items.get(firstEmployeeKpiId).getManagerRating()).isNull();
+        assertThat(items.get(secondEmployeeKpiId).getManagerRating()).isNull();
     }
 
     @Test
@@ -319,12 +319,12 @@ class PerformanceResultGenerationIntegrationTest {
         hrAssessmentService.submit(hrUser.getId(), assignmentId);
 
         PerformanceResult result = resultRepository.findByAssignment_Id(assignmentId).orElseThrow();
-        assertThat(result.getOverallScore()).isEqualByComparingTo("4.13");
+        assertThat(result.getOverallScore()).isEqualByComparingTo("4.25");
         Map<Long, PerformanceResultItem> items = itemsByKpi(result);
         assertThat(items.get(firstEmployeeKpiId).getSelfRating()).isEqualTo((short) 1);
         assertThat(items.get(firstEmployeeKpiId).getFinalScore()).isEqualByComparingTo("4.00");
         assertThat(items.get(secondEmployeeKpiId).getSelfRating()).isEqualTo((short) 1);
-        assertThat(items.get(secondEmployeeKpiId).getFinalScore()).isEqualByComparingTo("4.50");
+        assertThat(items.get(secondEmployeeKpiId).getFinalScore()).isEqualByComparingTo("5.00");
     }
 
     @Test
@@ -360,7 +360,7 @@ class PerformanceResultGenerationIntegrationTest {
                 .isInstanceOf(HrApiException.class)
                 .satisfies(failure -> assertThat(((HrApiException) failure).getType())
                         .isEqualTo(HrErrorType.CONFLICT))
-                .hasMessage("Every assigned KPI must have a manager rating from 1 to 5 before submitting.");
+                .hasMessage("Every manager-assessed KPI must have a manager rating from 1 to 5 before submitting.");
 
         assertNoResultAndStillPending();
     }
@@ -523,7 +523,12 @@ class PerformanceResultGenerationIntegrationTest {
 
     private void setManagerRating(Long employeeKpiId, Short rating) {
         ManagerAssessment row = managerAssessmentRepository.findByEmployeeKpi_Id(employeeKpiId)
-                .orElseThrow();
+                .orElseGet(() -> {
+                    ManagerAssessment created = new ManagerAssessment();
+                    created.setManager(manager);
+                    created.setEmployeeKpi(employeeKpiRepository.findById(employeeKpiId).orElseThrow());
+                    return created;
+                });
         row.setRating(rating);
         managerAssessmentRepository.saveAndFlush(row);
     }
@@ -547,9 +552,7 @@ class PerformanceResultGenerationIntegrationTest {
         managerAssessmentService.saveDraft(manager.getUser().getId(), assignmentId,
                 new SaveManagerAssessmentDraftRequest(List.of(
                         new ManagerAssessmentEntryRequest(firstEmployeeKpiId,
-                                new BigDecimal(managerRating), "Manager delivery."),
-                        new ManagerAssessmentEntryRequest(secondEmployeeKpiId,
-                                new BigDecimal(managerRating), "Manager quality."))));
+                                new BigDecimal(managerRating), "Manager delivery."))));
         managerAssessmentService.submit(manager.getUser().getId(), assignmentId);
     }
 

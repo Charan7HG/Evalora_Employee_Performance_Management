@@ -67,9 +67,6 @@ function HrAssessmentForm({ assessment, onRefresh }) {
   }
 
   function validateRatings() {
-    if (assessment.kpis.length === 0) {
-      return 'No KPIs are assigned to this assessment.'
-    }
     if (entries.some((entry) => {
       const rating = Number(entry.rating)
       return entry.rating === '' || !Number.isInteger(rating) || rating < 1 || rating > 5
@@ -118,7 +115,7 @@ function HrAssessmentForm({ assessment, onRefresh }) {
       title: 'Finalize HR assessment',
       message: `Finalize the HR assessment for ${assessment.employee.fullName} `
         + `in "${assessment.cycleName}"? This completes the assessment and `
-        + 'stores the performance result for the existing workflow.',
+        + 'saves a draft result. You can publish it separately.',
       confirmLabel: 'Finalize assessment',
       busyLabel: 'Finalizing…',
       onConfirm: () => finalizeAssessment(),
@@ -168,7 +165,7 @@ function HrAssessmentForm({ assessment, onRefresh }) {
       {dialog}
       {errorMessage && <p className="management-message management-error" role="alert">{errorMessage}</p>}
       {successMessage && <p className="management-message management-success" role="status">{successMessage}</p>}
-      {finalized && (
+      {finalized && !successMessage && (
         <p className="management-message management-success" role="status">
           HR assessment finalized. This assignment is now read-only.
         </p>
@@ -179,14 +176,13 @@ function HrAssessmentForm({ assessment, onRefresh }) {
         <span>HR ratings completed: {ratedCount} of {entries.length}</span>
       </div>
       <p className="manager-assessment-reference-note">
-        Employee self-ratings are reference only. Manager ratings are read-only; rate HR-assessed
-        KPIs only. HR KPI scoring combines the manager and HR ratings.
+        HR rates only HR KPIs. Employee self-ratings are for reference and carry no weight.
       </p>
-      {assessment.kpis.length === 0 && (
-        <p className="management-empty">No KPIs are assigned to this assessment.</p>
+      {entries.length === 0 && (
+        <p className="management-empty">No HR KPIs to rate.</p>
       )}
       <div className="manager-assessment-kpis">
-        {assessment.kpis.map((kpi) => {
+        {assessment.kpis.filter((kpi) => kpi.kpiType === 'HR').map((kpi) => {
           const entry = entries.find((item) => item.employeeKpiId === kpi.employeeKpiId)
           return (
             <fieldset aria-label={kpi.name}
@@ -200,7 +196,7 @@ function HrAssessmentForm({ assessment, onRefresh }) {
                 {kpi.category && <div><dt>Category</dt><dd>{kpi.category}</dd></div>}
                 <div>
                   <dt>Assessment</dt>
-                  <dd>{kpi.kpiType === 'HR' ? 'HR assessed' : 'Manager assessed'}</dd>
+                  <dd>HR assessed</dd>
                 </div>
                 <div>
                   <dt>Weightage</dt>
@@ -213,12 +209,7 @@ function HrAssessmentForm({ assessment, onRefresh }) {
                   <p><strong>Rating:</strong> {kpi.selfRating ?? 'Not provided'}</p>
                   <p><strong>Comment:</strong> {kpi.selfComment || 'No comment'}</p>
                 </section>
-                <section aria-label={`Manager assessment for ${kpi.name}`}>
-                  <h3>Manager assessment (read-only)</h3>
-                  <p><strong>Rating:</strong> {kpi.managerRating ?? 'Not provided'}</p>
-                  <p><strong>Comment:</strong> {kpi.managerComment || 'No comment'}</p>
-                </section>
-                {kpi.kpiType === 'HR' && <section aria-label={`HR assessment for ${kpi.name}`}>
+                <section aria-label={`HR assessment for ${kpi.name}`}>
                   <h3>HR assessment</h3>
                   <label className="manager-assessment-field">
                     HR rating
@@ -242,7 +233,7 @@ function HrAssessmentForm({ assessment, onRefresh }) {
                       onChange={(event) => updateEntry(kpi.employeeKpiId, 'comment', event.target.value)}
                     />
                   </label>
-                </section>}
+                </section>
               </div>
             </fieldset>
           )

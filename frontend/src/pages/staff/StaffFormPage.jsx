@@ -224,11 +224,11 @@ export default function StaffFormPage({
           {errorMessage && <p className="management-message management-error" role="alert">{errorMessage}</p>}
           <div className="staff-form-grid">
             <label>
-              First name
+              <span className="required-label">First name</span>
               <input name="firstName" value={form.firstName} onChange={updateField} maxLength={75} required />
             </label>
             <label>
-              Last name
+              <span className="required-label">Last name</span>
               <input name="lastName" value={form.lastName} onChange={updateField} maxLength={75} required />
             </label>
             {isEditing && staff && (
@@ -256,7 +256,7 @@ export default function StaffFormPage({
               </div>
             )}
             <label>
-              Email
+              <span className="required-label">Email</span>
               <input name="email" type="email" value={form.email} onChange={updateField} maxLength={255} required />
             </label>
             <label>
@@ -274,7 +274,7 @@ export default function StaffFormPage({
                       <span className="field-hint">This code is assigned automatically and cannot be changed.</span>
                     </>
                   )
-                : <span className="field-hint">A unique code will be generated automatically when this account is created.</span>}
+                : <span className="field-hint generated-code">Assigned automatically on creation.</span>}
             </label>
             <label>
               Department
@@ -300,7 +300,7 @@ export default function StaffFormPage({
             </label>
             {resource === 'employees' && (
               <label>
-                Job category <span aria-hidden="true">*</span>
+                <span className="required-label">Job category</span>
                 <select
                   name="jobCategory"
                   value={form.jobCategory}
@@ -344,7 +344,7 @@ export default function StaffFormPage({
             </label>
             {!isEditing && resource === 'employees' && (
               <label>
-                Reporting manager <span aria-hidden="true">*</span>
+                <span className="required-label">Reporting manager</span>
                 <select
                   name="managerId"
                   value={form.managerId}

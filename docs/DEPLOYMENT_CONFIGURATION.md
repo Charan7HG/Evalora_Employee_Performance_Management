@@ -196,7 +196,7 @@ The repository Dockerfiles follow these rules:
 2. Bind to Render's `PORT` (already supported by `server.port=${PORT:8080}`).
 3. Provision Render PostgreSQL and set `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` from its connection details.
 4. Set a fresh `JWT_SECRET`.
-5. Set `SPRING_PROFILES_ACTIVE=prod`.
+5. Set `SPRING_PROFILES_ACTIVE=prod`. On Render Free use `EVALORA_EMAIL_ENABLED=true`, a secret `BREVO_API_KEY` and a verified `EVALORA_MAIL_FROM_ADDRESS`. See the [Render email setup](DEPLOYMENT_VERCEL_RENDER_NEON.md#2-brevo-transactional-email-on-render-free).
 6. Set `MIGRATIONS_LOCATION=classpath:db/migration` (packaged copy) or point at a mounted migrations folder.
 7. Set `EVALORA_CORS_ALLOWED_ORIGINS` to the deployed frontend URL.
 8. Deploy `frontend/dist` as a static site; build it with `VITE_API_BASE_URL` set to the backend's public URL.

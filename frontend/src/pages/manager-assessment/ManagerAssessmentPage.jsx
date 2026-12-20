@@ -16,10 +16,6 @@ function formatStatus(value) {
   return (value || 'UNKNOWN').replaceAll('_', ' ')
 }
 
-/**
- * One editable row per assigned KPI. HR-assessed KPIs retain the manager's
- * initial rating separately from HR's later rating.
- */
 function createEntries(kpis) {
   return kpis.map((kpi) => ({
       employeeKpiId: kpi.employeeKpiId,
@@ -36,7 +32,8 @@ function entriesMatch(left, right) {
 }
 
 function ManagerAssessmentForm({ assessment, onRefresh }) {
-  const initialEntries = createEntries(assessment.kpis)
+  const managerKpis = assessment.kpis.filter((kpi) => (kpi.kpiType ?? 'MANAGER') === 'MANAGER')
+  const initialEntries = createEntries(managerKpis)
   const [entries, setEntries] = useState(initialEntries)
   const [savedEntries, setSavedEntries] = useState(initialEntries)
   const [submissionStatus, setSubmissionStatus] = useState(null)
@@ -69,17 +66,11 @@ function ManagerAssessmentForm({ assessment, onRefresh }) {
   }
 
   function validateRatings() {
-    if (assessment.kpis.length === 0) {
-      return 'No KPIs are assigned to this assessment.'
-    }
-    if (entries.length === 0) {
-      return 'No KPIs are assigned to this assessment.'
-    }
     if (entries.some((entry) => {
       const rating = Number(entry.rating)
       return entry.rating === '' || !Number.isInteger(rating) || rating < 1 || rating > 5
     })) {
-      return 'Choose a manager rating from 1 to 5 for every assigned KPI before submitting.'
+      return 'Choose a manager rating from 1 to 5 for every manager KPI before submitting.'
     }
     return ''
   }
@@ -182,7 +173,7 @@ function ManagerAssessmentForm({ assessment, onRefresh }) {
       {dialog}
       {errorMessage && <p className="management-message management-error" role="alert">{errorMessage}</p>}
       {successMessage && <p className="management-message management-success" role="status">{successMessage}</p>}
-      {submitted && (
+      {submitted && !successMessage && (
         <p className="management-message management-success" role="status">
           Manager assessment submitted. This assignment is now read-only.
         </p>
@@ -194,13 +185,13 @@ function ManagerAssessmentForm({ assessment, onRefresh }) {
       </div>
       <p className="manager-assessment-reference-note">
         Employee self-ratings and comments are for context only. They are read-only
-        and do not affect the final score. HR also rates each HR-assessed KPI.
+        and do not affect the final score. Managers and HR each rate only their own KPIs.
       </p>
-      {assessment.kpis.length === 0 && (
-        <p className="management-empty">No KPIs are assigned to this assessment.</p>
+      {managerKpis.length === 0 && (
+        <p className="management-empty">No manager KPIs are assigned to this review.</p>
       )}
       <div className="manager-assessment-kpis">
-        {assessment.kpis.map((kpi) => {
+        {managerKpis.map((kpi) => {
           const entry = entries.find((item) => item.employeeKpiId === kpi.employeeKpiId)
           return (
             <fieldset aria-label={kpi.name}
@@ -214,7 +205,7 @@ function ManagerAssessmentForm({ assessment, onRefresh }) {
                 {kpi.category && <div><dt>Category</dt><dd>{kpi.category}</dd></div>}
                 <div>
                   <dt>Assessment</dt>
-                  <dd>{kpi.kpiType === 'HR' ? 'HR assessed' : 'Manager assessed'}</dd>
+                  <dd>Manager assessed</dd>
                 </div>
                 <div>
                   <dt>Weightage</dt>

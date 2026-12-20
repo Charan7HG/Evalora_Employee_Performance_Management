@@ -1,3 +1,4 @@
+import PasswordField from '../../components/PasswordField.jsx'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { activateAccount } from '../../api/authApi.js'
@@ -101,22 +102,20 @@ export default function ActivateAccountPage() {
         {message && <p role="alert">{message}</p>}
 
         <form onSubmit={handleSubmit} noValidate>
-          <label htmlFor="newPassword">New password</label>
-          <input
+          <PasswordField
+            label="New password"
             id="newPassword"
             name="newPassword"
-            type="password"
             autoComplete="new-password"
             value={newPassword}
             onChange={(event) => setNewPassword(event.target.value)}
             required
           />
 
-          <label htmlFor="confirmPassword">Confirm new password</label>
-          <input
+          <PasswordField
+            label="Confirm new password"
             id="confirmPassword"
             name="confirmPassword"
-            type="password"
             autoComplete="new-password"
             value={confirmPassword}
             onChange={(event) => setConfirmPassword(event.target.value)}

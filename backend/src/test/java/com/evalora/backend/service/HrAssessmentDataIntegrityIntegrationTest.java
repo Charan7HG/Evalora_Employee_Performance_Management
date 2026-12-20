@@ -8,8 +8,6 @@ import com.evalora.backend.dto.CycleKpiSelectionRequest;
 import com.evalora.backend.dto.HrAssessmentEntryRequest;
 import com.evalora.backend.dto.HrAssessmentResponse;
 import com.evalora.backend.dto.HrAssessmentStatusResponse;
-import com.evalora.backend.dto.ManagerAssessmentEntryRequest;
-import com.evalora.backend.dto.SaveManagerAssessmentDraftRequest;
 import com.evalora.backend.dto.SaveHrAssessmentDraftRequest;
 import com.evalora.backend.dto.SaveSelfAssessmentDraftRequest;
 import com.evalora.backend.dto.SelfAssessmentEntryRequest;
@@ -385,7 +383,7 @@ class HrAssessmentDataIntegrityIntegrationTest {
                 .isEqualTo(CycleStatus.PUBLISHED);
 
         PerformanceResult result = resultRepository.findByAssignment_Id(assignmentId).orElseThrow();
-        assertThat(result.getOverallScore()).isEqualByComparingTo("4.20");
+        assertThat(result.getOverallScore()).isEqualByComparingTo("4.40");
         assertThat(result.getCalculationMode()).isEqualTo(CalculationMode.WEIGHTED);
         assertThat(result.getGrade()).isEqualTo(PerformanceGrade.EXCELLENT);
         assertThat(result.getStatus()).isEqualTo(ResultStatus.DRAFT);
@@ -404,6 +402,14 @@ class HrAssessmentDataIntegrityIntegrationTest {
     void submissionCreatesOneResultWithoutTouchingSelfOrManagerAssessments() {
         List<SelfAssessment> selfBefore =
                 selfAssessmentRepository.findByEmployeeKpi_Assignment_Id(assignmentId);
+        // Existing dual-rated drafts must survive finalization without influencing scores.
+        for (EmployeeKpi kpi : employeeKpiRepository.findByAssignment_IdOrderByIdAsc(assignmentId)) {
+            ManagerAssessment legacy = new ManagerAssessment();
+            legacy.setEmployeeKpi(kpi);
+            legacy.setManager(manager);
+            legacy.setRating((short) 1);
+            managerAssessmentRepository.saveAndFlush(legacy);
+        }
         List<ManagerAssessment> managerBefore =
                 managerAssessmentRepository.findByEmployeeKpi_Assignment_Id(assignmentId);
         assertThat(selfBefore).hasSize(2);
@@ -520,7 +526,7 @@ class HrAssessmentDataIntegrityIntegrationTest {
                 .findFirst().orElseThrow();
         assertThat(resultItem.getKpiName()).isEqualTo("Delivery Quality");
         assertThat(resultItem.getWeightage()).isEqualByComparingTo("60.00");
-        assertThat(resultItem.getManagerRating()).isEqualTo((short) 4);
+        assertThat(resultItem.getManagerRating()).isNull();
         assertThat(resultItem.getHrRating()).isEqualTo((short) 4);
         assertThat(resultItem.getFinalScore()).isEqualByComparingTo("4.00");
     }
@@ -563,12 +569,6 @@ class HrAssessmentDataIntegrityIntegrationTest {
     }
 
     private void submitManagerAssessment(Employee reviewer, Long assignment) {
-        List<ManagerAssessmentEntryRequest> ratings = employeeKpiRepository
-                .findByAssignment_IdOrderByIdAsc(assignment).stream()
-                .map(kpi -> new ManagerAssessmentEntryRequest(kpi.getId(), new BigDecimal("4"), "Manager review."))
-                .toList();
-        managerAssessmentService.saveDraft(reviewer.getUser().getId(), assignment,
-                new SaveManagerAssessmentDraftRequest(ratings));
         managerAssessmentService.submit(reviewer.getUser().getId(), assignment);
     }
 

@@ -106,16 +106,16 @@ describe('manager assessment with HR-assessed KPIs', () => {
     managerAssessmentApi.getManagerAssessmentQueue.mockResolvedValue([])
   })
 
-  it('lets the manager rate every KPI type and includes HR KPIs in the payload', async () => {
+  it('excludes HR KPIs from the form and the manager payload', async () => {
     const user = userEvent.setup()
     renderApp()
 
-    expect(await screen.findByText('Policy compliance')).toBeTruthy()
-    expect(screen.getByLabelText('Manager rating for Policy compliance')).toBeTruthy()
-    expect(screen.getByText('Manager ratings completed: 0 of 2')).toBeTruthy()
+    await screen.findByLabelText('Manager rating for Delivery Quality')
+    expect(screen.queryByText('Policy compliance')).toBeNull()
+    expect(screen.queryByLabelText('Manager rating for Policy compliance')).toBeNull()
+    expect(screen.getByText('Manager ratings completed: 0 of 1')).toBeTruthy()
 
     await user.selectOptions(screen.getByLabelText('Manager rating for Delivery Quality'), '4')
-    await user.selectOptions(screen.getByLabelText('Manager rating for Policy compliance'), '3')
     await user.click(screen.getByRole('button', { name: 'Submit assessment to HR' }))
     await confirmDialog(user, 'Submit to HR')
 
@@ -124,7 +124,6 @@ describe('manager assessment with HR-assessed KPIs', () => {
     ).toHaveBeenCalledWith(31))
     expect(managerAssessmentApi.saveManagerAssessmentDraft).toHaveBeenCalledWith(31, [
       { employeeKpiId: 100, rating: 4, comment: '' },
-      { employeeKpiId: 102, rating: 3, comment: '' },
     ])
   })
 })

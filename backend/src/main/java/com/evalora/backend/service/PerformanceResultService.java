@@ -61,7 +61,7 @@ public class PerformanceResultService {
     public List<PerformanceResultResponse> listAwaitingPublication(Long userId) {
         requireUser(userId, Role.HR);
         return resultRepository.findAwaitingPublication(ResultStatus.DRAFT).stream()
-                .map(this::toResponse)
+                .map(result -> toResponse(result, Role.HR))
                 .toList();
     }
 
@@ -85,7 +85,7 @@ public class PerformanceResultService {
                         || (result.getAssignment().getEmployee().getDepartment() != null
                             && result.getAssignment().getEmployee().getDepartment()
                                     .trim().toLowerCase().equals(normalizedDepartment)))
-                .map(this::toResponse)
+                .map(result -> toResponse(result, Role.HR))
                 .toList();
     }
 
@@ -93,7 +93,7 @@ public class PerformanceResultService {
     public PerformanceResultResponse getForHr(Long userId, Long resultId) {
         requireUser(userId, Role.HR);
         return toResponse(resultRepository.findById(resultId)
-                .orElseThrow(() -> notFound("Performance result not found.")));
+                .orElseThrow(() -> notFound("Performance result not found.")), Role.HR);
     }
 
     @Transactional
@@ -117,7 +117,7 @@ public class PerformanceResultService {
         assignment.setStatus(AssignmentStatus.RESULTS_PUBLISHED);
         assignment.setResultsPublishedAt(publishedAt);
         assignmentRepository.saveAndFlush(assignment);
-        return toResponse(result);
+        return toResponse(result, Role.HR);
     }
 
     /**
@@ -177,7 +177,7 @@ public class PerformanceResultService {
     public List<PerformanceResultResponse> listForEmployee(Long userId) {
         requireProfile(userId, Role.EMPLOYEE);
         return resultRepository.findPublishedForEmployee(userId).stream()
-                .map(this::toResponse)
+                .map(result -> toResponse(result, Role.EMPLOYEE))
                 .toList();
     }
 
@@ -185,14 +185,14 @@ public class PerformanceResultService {
     public PerformanceResultResponse getForEmployee(Long userId, Long resultId) {
         requireProfile(userId, Role.EMPLOYEE);
         return toResponse(resultRepository.findPublishedByIdForEmployee(resultId, userId)
-                .orElseThrow(() -> notFound("Performance result not found.")));
+                .orElseThrow(() -> notFound("Performance result not found.")), Role.EMPLOYEE);
     }
 
     @Transactional(readOnly = true)
     public List<PerformanceResultResponse> listForManager(Long userId) {
         requireProfile(userId, Role.MANAGER);
         return resultRepository.findPublishedForManager(userId).stream()
-                .map(this::toResponse)
+                .map(result -> toResponse(result, Role.MANAGER))
                 .toList();
     }
 
@@ -200,7 +200,7 @@ public class PerformanceResultService {
     public PerformanceResultResponse getForManager(Long userId, Long resultId) {
         requireProfile(userId, Role.MANAGER);
         return toResponse(resultRepository.findPublishedByIdForManager(resultId, userId)
-                .orElseThrow(() -> notFound("Performance result not found.")));
+                .orElseThrow(() -> notFound("Performance result not found.")), Role.MANAGER);
     }
 
     private void requirePublishable(PerformanceResult result, EmployeeAssignment assignment) {
@@ -243,13 +243,17 @@ public class PerformanceResultService {
                 .orElseThrow(() -> notFound("User profile not found."));
     }
 
-    private PerformanceResultResponse toResponse(PerformanceResult result) {
+    private PerformanceResultResponse toResponse(PerformanceResult result, Role viewer) {
         EmployeeAssignment assignment = result.getAssignment();
         Employee employee = assignment.getEmployee();
         PerformanceCycle cycle = assignment.getCycle();
+        // Frozen HR ratings identify HR items even for former dual-rated reviews.
         List<PerformanceResultItemResponse> items = itemRepository
                 .findByResult_IdOrderByEmployeeKpi_IdAsc(result.getId()).stream()
-                .map(PerformanceResultService::toItemResponse)
+                .filter(item -> viewer == Role.EMPLOYEE
+                        || (viewer == Role.HR && item.getHrRating() != null)
+                        || (viewer == Role.MANAGER && item.getHrRating() == null))
+                .map(item -> toItemResponse(item, viewer))
                 .toList();
         return new PerformanceResultResponse(
                 result.getId(),
@@ -271,15 +275,15 @@ public class PerformanceResultService {
                 items);
     }
 
-    private static PerformanceResultItemResponse toItemResponse(PerformanceResultItem item) {
+    private static PerformanceResultItemResponse toItemResponse(PerformanceResultItem item, Role viewer) {
         return new PerformanceResultItemResponse(
                 item.getEmployeeKpi().getId(),
                 item.getKpiName(),
                 item.getWeightage(),
                 item.getSelfRating(),
                 item.getSelfComment(),
-                item.getManagerRating(),
-                item.getManagerComment(),
+                viewer == Role.HR ? null : item.getManagerRating(),
+                viewer == Role.HR ? null : item.getManagerComment(),
                 item.getHrRating(),
                 item.getHrComment(),
                 item.getFinalScore());

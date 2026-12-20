@@ -242,7 +242,7 @@ describe('manager assessment workflow', () => {
     await screen.findByText('Eve Employee')
     await user.selectOptions(screen.getByLabelText('Manager rating for Delivery Quality'), '3')
     await user.click(screen.getByRole('button', { name: 'Submit assessment to HR' }))
-    expect((await screen.findByRole('alert')).textContent).toContain('for every assigned KPI')
+    expect((await screen.findByRole('alert')).textContent).toContain('for every manager KPI')
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(managerAssessmentApi.submitManagerAssessment).not.toHaveBeenCalled()
 

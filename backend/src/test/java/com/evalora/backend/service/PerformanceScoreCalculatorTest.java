@@ -33,11 +33,11 @@ class PerformanceScoreCalculatorTest {
     }
 
     @Test
-    void hrKpiScoresFromTheAverageOfManagerAndHrRatings() {
+    void hrKpiIgnoresLegacyManagerRatings() {
         assertThat(PerformanceScoreCalculator.kpiScore(KpiType.HR, (short) 4, (short) 2))
-                .isEqualByComparingTo("3.00");
+                .isEqualByComparingTo("2.00");
         assertThat(PerformanceScoreCalculator.kpiScore(KpiType.HR, (short) 4, (short) 5))
-                .isEqualByComparingTo("4.50");
+                .isEqualByComparingTo("5.00");
     }
 
     @Test
@@ -56,10 +56,9 @@ class PerformanceScoreCalculatorTest {
     }
 
     @Test
-    void hrKpiWithoutAManagerRatingIsRejectedInsteadOfScoredAsZero() {
-        assertThatThrownBy(() -> PerformanceScoreCalculator.kpiScore(KpiType.HR, null, (short) 5))
-                .isInstanceOf(HrApiException.class)
-                .hasMessage("Every HR-assessed KPI must have a manager rating before scoring.");
+    void hrKpiNeedsOnlyHrRating() {
+        assertThat(PerformanceScoreCalculator.kpiScore(KpiType.HR, null, (short) 5))
+                .isEqualByComparingTo("5.00");
     }
 
     @Test
@@ -166,7 +165,7 @@ class PerformanceScoreCalculatorTest {
     @Test
     void firstBusinessExampleScoresThreePointSeventyFive() {
         assertThat(PerformanceScoreCalculator.kpiScore(KpiType.HR, (short) 4, (short) 2))
-                .isEqualByComparingTo("3.00");
+                .isEqualByComparingTo("2.00");
         assertThat(PerformanceScoreCalculator.overallScore(score("4.00"), score("3.00")))
                 .isEqualByComparingTo("3.75");
     }
@@ -174,7 +173,7 @@ class PerformanceScoreCalculatorTest {
     @Test
     void secondBusinessExampleRoundsFourPointOneTwoFiveToFourPointOneThree() {
         assertThat(PerformanceScoreCalculator.kpiScore(KpiType.HR, (short) 4, (short) 5))
-                .isEqualByComparingTo("4.50");
+                .isEqualByComparingTo("5.00");
         assertThat(PerformanceScoreCalculator.overallScore(score("4.00"), score("4.50")))
                 .isEqualByComparingTo("4.13");
     }

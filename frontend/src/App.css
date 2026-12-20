@@ -1760,6 +1760,7 @@
 
 .staff-form-grid,
 .cycle-form-grid {
+  align-items: start;
   display: grid;
   gap: 18px;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1781,6 +1782,7 @@
 .cycle-form-grid label,
 .cycle-kpi-editor label,
 .cycle-employee-manager label {
+  align-content: start;
   display: grid;
   gap: 6px;
   color: var(--color-text);
@@ -1788,8 +1790,7 @@
   font-weight: 650;
 }
 
-.staff-form label > span[aria-hidden='true'],
-.kpi-form-fields label > span[aria-hidden='true'] {
+.required-mark {
   color: var(--color-danger);
 }
 
@@ -2383,6 +2384,7 @@
 }
 
 .self-assessment-cycle h2,
+.manager-assessment-cycle h2,
 .manager-assessment-assignment h2,
 .hr-assessment-assignment h2 {
   margin: 0 0 4px;
@@ -2407,6 +2409,10 @@
   color: var(--color-text-secondary);
   font-size: 14px;
   line-height: 1.6;
+}
+
+:is(.manager-assessment-cycle, .self-assessment-cycle) + .management-message {
+  margin-top: 16px;
 }
 
 .self-assessment-status,

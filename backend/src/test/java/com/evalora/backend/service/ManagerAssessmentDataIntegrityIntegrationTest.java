@@ -157,6 +157,10 @@ class ManagerAssessmentDataIntegrityIntegrationTest {
                 new CycleEmployeeSelectionRequest(employee.getId(), manager.getId()),
                 new CycleEmployeeSelectionRequest(otherEmployee.getId(), manager.getId()))));
         cycleService.publish(cycleId);
+        // Two manager KPIs exercise partial drafts and atomic multi-row submissions.
+        var snapshots = employeeKpiRepository.findAll();
+        snapshots.forEach(row -> row.setKpiType(KpiType.MANAGER));
+        employeeKpiRepository.saveAllAndFlush(snapshots);
 
         assignmentId = assignmentFor(cycleId, employee.getId());
         otherAssignmentId = assignmentFor(cycleId, otherEmployee.getId());

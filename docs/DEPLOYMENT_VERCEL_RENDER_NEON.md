@@ -1,4 +1,4 @@
-# Evalora 2.0 Deployment Guide: Vercel + Render + Neon + Brevo SMTP
+# Evalora 2.0 Deployment Guide: Vercel + Render + Neon + Brevo HTTPS API
 
 This guide deploys the three-tier application without modifying any existing
 production environment:
@@ -8,7 +8,7 @@ production environment:
 | Frontend (React/Vite) | Vercel | Static SPA, root directory `frontend` |
 | Backend (Spring Boot API) | Render Web Service (Docker) | Root directory repository root |
 | Database | Neon PostgreSQL (new project) | Flyway runs V1-V12 on first startup |
-| Transactional email | Brevo SMTP relay | JavaMailSender + STARTTLS on port 587 |
+| Transactional email | Brevo transactional API | HTTPS on port 443 |
 
 All secrets stay in the Render/Vercel dashboards. Never commit `.env` files or
 paste secrets into this repository.
@@ -41,26 +41,29 @@ V11 adds job categories to KPIs and cycle employee assignments. V12 stores job c
 
 ---
 
-## 2. Brevo SMTP configuration
+## 2. Brevo transactional email on Render Free
 
-1. In Brevo, open **SMTP & API → SMTP** and generate an SMTP key.
-2. Verify the sender address/domain used in `EVALORA_MAIL_FROM_ADDRESS`.
-3. Use these settings in Render:
+[Render Free](https://render.com/docs/free) blocks outbound ports 25, 465 and 587.
+Use the [Brevo transactional email API](https://developers.brevo.com/docs/send-a-transactional-email)
+over HTTPS. Evalora selects this provider when neither the `gmail` nor `smtp` profile is active.
+
+1. In Brevo, verify the sender address and configure the sending domain.
+2. Generate a Brevo API key under **SMTP & API** in the API keys section. SMTP keys and Gmail app passwords cannot authenticate API requests.
+3. For an existing service, set all of the following together in **Render > Environment** before restarting. Editing the repository alone does not update a running service.
 
 | Variable | Value |
 |---|---|
+| `SPRING_PROFILES_ACTIVE` | `prod` |
 | `EVALORA_EMAIL_ENABLED` | `true` |
-| `EVALORA_SMTP_HOST` | `smtp-relay.brevo.com` |
-| `EVALORA_SMTP_PORT` | `587` |
-| `EVALORA_SMTP_USERNAME` | Brevo SMTP login (usually the account email or SMTP login shown in Brevo) |
-| `EVALORA_SMTP_PASSWORD` | Brevo SMTP key |
-| `EVALORA_MAIL_FROM_ADDRESS` | Verified sender address |
+| `BREVO_API_KEY` | Secret Brevo API key, stored only in the backend environment |
+| `EVALORA_MAIL_FROM_ADDRESS` | Sender address verified in Brevo |
 | `EVALORA_MAIL_FROM_NAME` | `Evalora` |
+| `EVALORA_FRONTEND_URL` | Public HTTPS frontend origin used in verification and activation links |
 
-The backend also accepts the shorter aliases `SMTP_HOST`, `SMTP_PORT`,
-`SMTP_USERNAME`, `SMTP_PASSWORD`, `MAIL_FROM_ADDRESS` and `SMTP_FROM`.
-SMTP authentication and STARTTLS are always enabled. The legacy Brevo HTTP API
-provider remains available when the `gmail` profile is not active.
+After restarting, confirm the active profile in the startup log. Check the admin email outbox
+before retrying a failed verification. If the registration is still awaiting verification,
+retry once and use the newest link. Check Brevo transactional logs for delivery or rejection
+and confirm inbox placement. A healthy API alone does not confirm email delivery.
 
 ---
 
@@ -80,8 +83,7 @@ provider remains available when the `gmail` profile is not active.
 | `EVALORA_OTP_PEPPER` | Random 32+ byte pepper (required outside `dev`) |
 | `EVALORA_FRONTEND_URL` | Vercel production URL, e.g. `https://evalora.vercel.app` |
 | `EVALORA_CORS_ALLOWED_ORIGINS` | Same Vercel origin (comma-separated if multiple) |
-| `EVALORA_SMTP_USERNAME` | Brevo SMTP login |
-| `EVALORA_SMTP_PASSWORD` | Brevo SMTP key |
+| `BREVO_API_KEY` | Brevo transactional API key |
 | `EVALORA_MAIL_FROM_ADDRESS` | Verified sender address |
 | `EVALORA_ADMIN_EMAIL` | Sole global ADMIN email for initial provisioning (remove after first login) |
 | `EVALORA_ADMIN_PASSWORD` | Strong password (12+ chars, policy compliant) for the global ADMIN (remove after first login) |
@@ -112,7 +114,7 @@ reverse proxy that strips or appends client IPs reliably.
 Email outbox operations: the global ADMIN can inspect outbound registration
 email handoff status (`PENDING`, `ACCEPTED`, `FAILED`, `SKIPPED_DISABLED`,
 `CANCELLED`) via `GET /api/admin/email-outbox` and trigger retries with
-`POST /api/admin/email-outbox/{id}/retry`. `ACCEPTED` indicates SMTP/API provider
+`POST /api/admin/email-outbox/{id}/retry`. `ACCEPTED` indicates API provider
 handoff only, not guaranteed inbox delivery.
 
 Health check: `GET https://<service>.onrender.com/actuator/health` returns
@@ -154,7 +156,7 @@ the backend. Emails and CORS will use that origin.
    `EVALORA_ADMIN_EMAIL` / `EVALORA_ADMIN_PASSWORD`). Keep these credentials
    private; this account approves or declines HR requests.
 3. `POST /api/auth/hr-registration/register` (or the public **Register as HR**
-   page) sends a verification email through SMTP.
+   page) sends a verification email through the Brevo HTTPS API.
 4. Verifying the email moves the request to `PENDING_APPROVAL`; no account is
    created yet.
 5. As the global ADMIN, open `/admin/dashboard` (**Access requests**), verify
@@ -174,10 +176,10 @@ the backend. Emails and CORS will use that origin.
 - [ ] No secrets are committed; `.env*` files are untracked.
 - [ ] `JWT_SECRET` and `EVALORA_OTP_PEPPER` are unique random values.
 - [ ] `EVALORA_CORS_ALLOWED_ORIGINS` lists only explicit HTTPS origins (no `*`).
-- [ ] `SPRING_PROFILES_ACTIVE=prod,gmail` keeps dev bootstrap/reset beans off (no default profile exists).
+- [ ] `SPRING_PROFILES_ACTIVE=prod` keeps dev bootstrap/reset beans off (no default profile exists).
 - [ ] `EVALORA_ADMIN_EMAIL` and `EVALORA_ADMIN_PASSWORD` are removed after first admin login.
 - [ ] Both `EVALORA_PRODUCTION_HR_EMAIL` and `EVALORA_PRODUCTION_HR_PASSWORD` are removed after first account creation.
 - [ ] `DB_URL` uses the Neon direct (non-pooled) host with `sslmode=require` while Flyway runs at startup.
 - [ ] Vercel security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, HSTS, CSP) are active in `frontend/vercel.json`.
 - [ ] Swagger/OpenAPI is disabled by the `prod` profile.
-- [ ] Email configuration is verified: startup fails fast when `EVALORA_EMAIL_ENABLED=true` and SMTP/Brevo credentials are missing or sender uses `.local`.
+- [ ] Email configuration is verified: startup fails fast when `EVALORA_EMAIL_ENABLED=true` and the Brevo API key is missing or sender uses `.local`.

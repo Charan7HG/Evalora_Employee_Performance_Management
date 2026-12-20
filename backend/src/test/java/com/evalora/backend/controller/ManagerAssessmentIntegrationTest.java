@@ -183,6 +183,10 @@ class ManagerAssessmentIntegrationTest {
                 new CycleEmployeeSelectionRequest(otherEmployee.getId(), otherManager.getId()),
                 new CycleEmployeeSelectionRequest(unsubmittedEmployee.getId(), manager.getId()))));
         cycleService.publish(cycleId);
+        // Two manager KPIs exercise partial drafts and atomic multi-row submissions.
+        var snapshots = employeeKpiRepository.findAll();
+        snapshots.forEach(row -> row.setKpiType(KpiType.MANAGER));
+        employeeKpiRepository.saveAllAndFlush(snapshots);
 
         assignmentId = assignmentFor(cycleId, employee.getId()).getId();
         otherAssignmentId = assignmentFor(cycleId, otherEmployee.getId()).getId();
@@ -311,7 +315,7 @@ class ManagerAssessmentIntegrationTest {
     }
 
     @Test
-    void managersCanRateHrAssessedKpis() throws Exception {
+    void managersCannotSeeOrRateHrAssessedKpis() throws Exception {
         EmployeeKpi hrKpi = employeeKpiRepository.findById(firstEmployeeKpiId).orElseThrow();
         hrKpi.setKpiType(KpiType.HR);
         employeeKpiRepository.saveAndFlush(hrKpi);
@@ -319,10 +323,11 @@ class ManagerAssessmentIntegrationTest {
         mockMvc.perform(authed(put("/api/manager/assessments/{id}/draft", assignmentId))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json(draft(entry(firstEmployeeKpiId, 4, "Manager HR KPI rating")))))
-                .andExpect(status().isOk());
+                .andExpect(status().isBadRequest());
 
-        assertThat(managerAssessmentRepository.count()).isEqualTo(1);
-        assertThat(managerRatingOf(getDetail(assignmentId), firstEmployeeKpiId)).isEqualTo(4);
+        assertThat(managerAssessmentRepository.count()).isZero();
+        assertThat(getDetail(assignmentId).kpis()).extracting(kpi -> kpi.employeeKpiId())
+                .containsExactly(secondEmployeeKpiId);
     }
 
     // ----------------------------------------------------------------- queue

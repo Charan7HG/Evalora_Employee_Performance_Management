@@ -863,7 +863,7 @@ locking on H2, not PostgreSQL-specific lock or index behaviour.
   the request; ratings must be whole values from 1 through 5. Drafts are partial upserts, empty drafts are no-ops,
   comments are trimmed, and omitted KPI values are preserved.
 - Draft saves and submission take the same ownership-scoped `PESSIMISTIC_WRITE` lock on the assignment before status
-  checks. Submission requires every assigned KPI rating, then atomically writes `manager_submitted_at` and moves
+  checks. Submission requires every manager KPI rating, then atomically writes `manager_submitted_at` and moves
   `MANAGER_REVIEW_PENDING` → `HR_REVIEW_PENDING`. A waiting draft sees the submitted status and returns 409;
   concurrent submissions yield one winner. The V1 unique constraint on `manager_assessments.employee_kpi_id` prevents
   duplicate rows as a database backstop.
@@ -908,7 +908,7 @@ behavior are not independently verified.
   Comments are trimmed and blank becomes `null`. Draft writes are validate-then-write in one transaction, so a
   rejected payload leaves the saved draft untouched.
 - Draft saves and submission take the same `PESSIMISTIC_WRITE` lock on the assignment row before reading status.
-  Submission requires every KPI to have an HR rating and a manager rating, then atomically writes the result header,
+  Submission requires every KPI to have a rating from its designated reviewer, then atomically writes the result header,
   one result item per KPI, `hr_finalized_at`, and the `HR_REVIEW_PENDING` -> `COMPLETED` transition. This is
   finalization, not result publication: `results_published_at` stays `null`, the cycle stays `PUBLISHED`, the result
   header stays `DRAFT`, and its `published_at` / `published_by` remain `null`. A waiting draft sees the submitted

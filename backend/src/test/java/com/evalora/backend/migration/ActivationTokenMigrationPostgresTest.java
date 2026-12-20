@@ -101,7 +101,7 @@ class ActivationTokenMigrationPostgresTest {
             flyway.migrate();
             assertThat(scalarLong(connection,
                     "SELECT count(*) FROM flyway_schema_history WHERE success"))
-                    .isEqualTo(10);
+                    .isEqualTo(12);
             assertThat(scalarLong(connection,
                     "SELECT company_id FROM users WHERE id = " + userId)).isEqualTo(1);
             try (Statement statement = connection.createStatement()) {

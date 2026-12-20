@@ -35,6 +35,23 @@ describe('account activation page', () => {
     expect(window.location.search).toContain('token=activation-link-test-value')
   })
 
+  it('shows and hides each password independently without submitting', async () => {
+    const user = userEvent.setup()
+    window.history.replaceState({}, '', '/activate?token=activation-link-test-value')
+    renderPage()
+    const fields = [await screen.findByLabelText('New password'), screen.getByLabelText('Confirm new password')]
+    const toggles = screen.getAllByRole('button', { name: 'Show password' })
+    expect(toggles).toHaveLength(2)
+    for (const [index, toggle] of toggles.entries()) {
+      await user.click(toggle)
+      expect(fields[index].type).toBe('text')
+      expect(fields[1 - index].type).toBe('password')
+      await user.click(screen.getByRole('button', { name: 'Hide password' }))
+      expect(fields[index].type).toBe('password')
+    }
+    expect(activateAccount).not.toHaveBeenCalled()
+  })
+
   it('submits token, new password and confirmation and shows success', async () => {
     const user = userEvent.setup()
     window.history.replaceState({}, '', '/activate?token=activation-link-test-value')

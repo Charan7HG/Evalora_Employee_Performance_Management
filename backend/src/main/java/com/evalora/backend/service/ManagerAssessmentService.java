@@ -209,7 +209,7 @@ public class ManagerAssessmentService {
         requireEditable(assignment);
 
         List<EmployeeKpi> kpis = orderedKpis(assignmentId);
-        if (kpis.isEmpty()) {
+        if (kpis.isEmpty() && employeeKpiRepository.findByAssignment_IdOrderByIdAsc(assignmentId).isEmpty()) {
             throw conflict("No KPIs are assigned to this assessment.");
         }
         Map<Long, ManagerAssessment> saved = savedByEmployeeKpi(assignmentId);
@@ -280,7 +280,9 @@ public class ManagerAssessmentService {
     }
 
     private List<EmployeeKpi> orderedKpis(Long assignmentId) {
-        return employeeKpiRepository.findByAssignment_IdOrderByIdAsc(assignmentId);
+        return employeeKpiRepository.findByAssignment_IdOrderByIdAsc(assignmentId).stream()
+                .filter(kpi -> kpiTypeOf(kpi) == KpiType.MANAGER)
+                .toList();
     }
 
     private Map<Long, ManagerAssessment> savedByEmployeeKpi(Long assignmentId) {

@@ -437,7 +437,7 @@ The queue returns assignments in a `PUBLISHED` cycle at
 
 The detail response adds cycle dates and the manager-review deadline, the
 `editable` flag, `employee` identity (`employeeId`, `employeeCode`, `fullName`,
-`department`, `designation`) and `kpis` with the frozen snapshot plus
+`department`, `designation`) and manager KPIs only, with the frozen snapshot plus
 `selfRating`, `selfComment`, `managerRating` and `managerComment`. The manager
 can still read the review at `HR_REVIEW_PENDING`, `COMPLETED` and
 `RESULTS_PUBLISHED`, but `editable` is true only at `MANAGER_REVIEW_PENDING`.
@@ -445,7 +445,7 @@ can still read the review at `HR_REVIEW_PENDING`, `COMPLETED` and
 Draft saving uses the same `{ "kpis": [{ "employeeKpiId", "rating", "comment" }] }`
 shape and the same null/whole-number 1–5, unknown-ID and duplicate-ID rules as
 the employee draft. Empty drafts are valid. Submission requires a saved manager
-rating for every KPI and no body. It records `managerSubmittedAt`, moves the
+rating for every manager KPI and no body. It records `managerSubmittedAt`, moves the
 assignment from `MANAGER_REVIEW_PENDING` to `HR_REVIEW_PENDING`, and returns
 `ManagerAssessmentStatusResponse` with `assignmentId`, `cycleId`,
 `assignmentStatus`, `totalKpis`, `ratedKpis`, `submitted` and
@@ -473,15 +473,14 @@ contains `assignmentId`, `employeeId`, `employeeCode`, `employeeName`,
 
 The detail response adds cycle dates, the HR review deadline,
 `selfSubmittedAt`, `managerSubmittedAt`, `hrFinalizedAt`, `editable`, the
-employee summary and `kpis` with `selfRating`, `selfComment`, `managerRating`,
-`managerComment`, `hrRating` and `hrComment`. `editable` is true only while the
+employee summary and HR KPIs only. Employee self-ratings and HR feedback are included. Legacy manager fields are null. The review is editable only while the
 assignment is `HR_REVIEW_PENDING`.
 
 Drafts use `{ "kpis": [{ "employeeKpiId", "rating", "comment" }] }` and accept
 partial or empty entries; omitted KPIs retain prior values. Ratings are whole
 numbers 1–5, comments are optional, and unknown or duplicate IDs return `400`.
 An empty list is a valid no-op. Submission takes no body and requires an HR
-rating plus a manager rating for every KPI; otherwise `409`. It records
+rating for each HR KPI and a manager rating for each manager KPI; otherwise `409`. It records
 `hr_finalized_at`, changes the assignment to `COMPLETED`, and generates one
 `DRAFT` performance result in the same transaction. Repeated submission or a
 post-finalization draft edit returns `409 Conflict`. The status response

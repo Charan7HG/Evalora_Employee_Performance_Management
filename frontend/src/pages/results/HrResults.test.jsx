@@ -70,11 +70,11 @@ const draftResult = {
       weightage: 60,
       selfRating: 4,
       selfComment: 'Delivered on time.',
-      managerRating: 3,
-      managerComment: 'Good delivery.',
+      managerRating: null,
+      managerComment: null,
       hrRating: 4,
       hrComment: 'Consistent delivery.',
-      finalScore: 3.55,
+      finalScore: 4,
     },
     {
       employeeKpiId: 101,
@@ -82,9 +82,9 @@ const draftResult = {
       weightage: 40,
       selfRating: 5,
       selfComment: 'Solid work.',
-      managerRating: 4,
-      managerComment: 'Strong quality.',
-      hrRating: null,
+      managerRating: null,
+      managerComment: null,
+      hrRating: 4,
       hrComment: null,
       finalScore: 4,
     },
@@ -270,9 +270,9 @@ describe('HR performance results', () => {
     expect(await screen.findByText('Weighted')).toBeTruthy()
     expect(await screen.findByText('Delivery Quality')).toBeTruthy()
     expect(await screen.findByText('60%')).toBeTruthy()
-    expect(await screen.findByText('3.55')).toBeTruthy()
+    expect(screen.getAllByText('Final KPI score')).toHaveLength(2)
     expect(await screen.findByText('Delivered on time.')).toBeTruthy()
-    expect(await screen.findByText('Good delivery.')).toBeTruthy()
+    expect(screen.queryByText('Manager rating')).toBeNull()
     expect(await screen.findByText('Consistent delivery.')).toBeTruthy()
     expect(screen.getAllByText('Employee self-rating (reference only)')).toHaveLength(2)
     expect(screen.getByText(/self-ratings are for reference only and do not contribute/i)).toBeTruthy()
@@ -402,11 +402,11 @@ describe('HR performance results', () => {
     expect(screen.queryByRole('button', { name: 'Publish result' })).toBeNull()
   })
 
-  it('shows unpublished KPI ratings as not provided instead of zero', async () => {
+  it('shows HR ratings without a placeholder for the other reviewer', async () => {
     renderApp('/hr/results/51')
 
     const quality = (await screen.findByText('Quality')).closest('article')
     expect(within(quality).getByText('HR rating')).toBeTruthy()
-    expect(within(quality).getAllByText('Not provided').length).toBeGreaterThan(0)
+    expect(within(quality).queryByText('Manager rating')).toBeNull()
   })
 })

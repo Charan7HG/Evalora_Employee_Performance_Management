@@ -52,7 +52,7 @@ describe('password recovery flow', () => {
 
     await user.click(await screen.findByRole('link', { name: 'Forgot Password?' }))
 
-    expect(await screen.findByRole('heading', { name: 'Send OTP Email' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Reset your password' })).toBeTruthy()
     expect(screen.getByLabelText('Email')).toBeTruthy()
     expect(screen.queryByLabelText('New Password')).toBeNull()
     expect(screen.queryByLabelText('Confirm Password')).toBeNull()
@@ -82,7 +82,7 @@ describe('password recovery flow', () => {
       email: 'person@example.test',
       otp: '123456',
     })
-    expect(await screen.findByRole('heading', { name: 'Set New Password' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Set a new password' })).toBeTruthy()
   })
 
   it('rejects mismatched passwords before calling the backend', async () => {
@@ -239,7 +239,7 @@ describe('password recovery flow', () => {
   it('redirects the retired token-based reset URL to the OTP flow', async () => {
     renderApp('/reset-password?token=old-token')
 
-    expect(await screen.findByRole('heading', { name: 'Send OTP Email' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Reset your password' })).toBeTruthy()
     expect(screen.getByLabelText('Email')).toBeTruthy()
   })
 })

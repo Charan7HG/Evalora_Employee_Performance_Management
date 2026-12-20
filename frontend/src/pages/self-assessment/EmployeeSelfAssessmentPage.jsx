@@ -148,7 +148,7 @@ function AssessmentForm({ assessment, onRefresh }) {
       {dialog}
       {errorMessage && <p className="management-message management-error" role="alert">{errorMessage}</p>}
       {successMessage && <p className="management-message management-success" role="status">{successMessage}</p>}
-      {submitted && (
+      {submitted && !successMessage && (
         <p className="management-message management-success" role="status">
           Self-assessment submitted. Your assigned manager can now review it.
         </p>
@@ -159,7 +159,7 @@ function AssessmentForm({ assessment, onRefresh }) {
         <span>Ratings completed: {ratedCount} of {assessment.kpis.length}</span>
       </div>
       <p className="self-assessment-reference-note">
-        Your self-ratings are for your manager’s reference only. They do not contribute to your final performance score.
+        Your manager and HR each see your feedback on the KPIs they review. Your self-ratings do not contribute to your final performance score.
       </p>
       {assessment.kpis.length === 0 && (
         <p className="management-empty">No KPIs are assigned to this assessment.</p>
